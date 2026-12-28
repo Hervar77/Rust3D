@@ -180,6 +180,72 @@ fn the_start_page() {
 	h.frames(2);
 	assert_eq!((h.session().doc.objects.len(), h.session().mode), (0, r3d_core::Mode::Object));
 }
+/// The question about unsaved work is in the window. Nothing is lost before there is an answer.
+#[test]
+fn unsaved_work_is_asked_about() {
+	let begin = || {
+		let mut h = window();
+		h.careful();
+		h.session().run("object.add_empty", json!({ "name": "P" })).unwrap();
+		h.frames(1);
+		h
+	};
+	let asks = |h: &Headless| h.text("Save the changes first?").is_some();
+	let kept = |h: &mut Headless| h.session().dirty() && h.session().doc.find::<r3d_core::Object>("P").is_some();
+	let mut h = begin();
+	for k in ["Ctrl+Q", "Ctrl+N"] {
+		h.key(k);
+		h.frames(3);
+		assert!(asks(&h) && !h.gone() && kept(&mut h), "{k}");
+		// keys are for the question now
+		h.keys(&["A", "Delete"]);
+		h.key("Esc");
+		h.frames(1);
+		assert!(!asks(&h) && !h.gone() && kept(&mut h), "{k}");
+	}
+	h.close();
+	assert!(asks(&h) && !h.gone());
+	h.close();
+	assert!(asks(&h) && !h.gone(), "asking to close twice is no answer");
+	assert!(h.click_text("Cancel"));
+	assert!(!asks(&h) && !h.gone() && kept(&mut h));
+	// no place for the file was chosen
+	h.close();
+	h.key("Enter");
+	h.frames(3);
+	assert!(!asks(&h) && !h.gone() && kept(&mut h));
+
+	let dir = std::env::temp_dir().join(format!("r3d-unsaved-{}", std::process::id()));
+	std::fs::create_dir_all(&dir).unwrap();
+	let p = dir.join("kept.r3d");
+	h.close();
+	h.answer(std::slice::from_ref(&p));
+	h.key("Enter");
+	h.frames(3);
+	assert!(h.gone() && !h.session().dirty());
+	assert!(r3d_core::file::load(&p).unwrap().find::<r3d_core::Object>("P").is_some());
+
+	// another file takes its place
+	let mut h = begin();
+	let none = |h: &mut Headless| h.session().doc.find::<r3d_core::Object>("P").is_none();
+	h.session().run("object.add_empty", json!({ "name": "Q" })).unwrap();
+	h.drop_files(std::slice::from_ref(&p), Pos2::new(700.0, 400.0));
+	assert!(asks(&h) && kept(&mut h));
+	assert!(h.click_text("Don't Save"));
+	h.frames(2);
+	assert!(!asks(&h) && !h.session().dirty() && h.session().path.as_ref() == Some(&p));
+	h.session().run("object.add_empty", json!({ "name": "R" })).unwrap();
+	h.key("Ctrl+N");
+	h.frames(2);
+	assert!(asks(&h));
+	assert!(h.click_text("Don't Save"));
+	h.frames(2);
+	assert!(none(&mut h) && h.session().path.is_none());
+	// nothing to lose, nothing to ask
+	h.close();
+	assert!(h.gone());
+	std::fs::remove_dir_all(dir).unwrap();
+}
 #[test]
 fn moves_with_keys() {
 	let mut h = window();

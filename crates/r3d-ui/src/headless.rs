@@ -23,6 +23,9 @@ pub struct Headless {
 	sent: std::collections::VecDeque<wgpu::SubmissionIndex>,
 	/// pictures the last frame was the last to show
 	needless: Vec<egui::TextureId>,
+	/// the window is told to close in the next frame
+	shut: bool,
+	gone: bool,
 }
 type Places = Arc<Vec<(String, Pos2)>>;
 /// Editors note down here where things are on the screen, when somebody drives the window without seeing it.
@@ -62,8 +65,9 @@ impl Headless {
 		let mut app = App::new(&ctx, state, reg, gpu, Start { open, language: Some(0), ..Default::default() })?;
 		app.cx.prefs.agents = false;
 		app.cx.patient = true;
+		app.cx.sure = true;
 		ctx.data_mut(|d| d.insert_temp::<Places>(egui::Id::unique("places"), Arc::default()));
-		let mut h = Headless { app, ctx, size: size.into(), scale, time: 0.0, pointer: Pos2::ZERO, mods: Modifiers::NONE, out: None, sent: Default::default(), needless: Vec::new() };
+		let mut h = Headless { app, ctx, size: size.into(), scale, time: 0.0, pointer: Pos2::ZERO, mods: Modifiers::NONE, out: None, sent: Default::default(), needless: Vec::new(), shut: false, gone: false };
 		h.frames(3);
 		Ok(h)
 	}
@@ -85,13 +89,21 @@ impl Headless {
 	fn next(&mut self, events: Vec<Event>, dropped_files: Vec<egui::DroppedFileHandle>) {
 		self.time += 1.0 / 60.0;
 		let mut i = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)), time: Some(self.time), events, dropped_files, focused: true, max_texture_side: Some(8192), ..Default::default() };
-		i.viewports.entry(i.viewport_id).or_default().native_pixels_per_point = Some(self.scale);
+		let shut = std::mem::take(&mut self.shut);
+		let v = i.viewports.entry(i.viewport_id).or_default();
+		v.native_pixels_per_point = Some(self.scale);
+		v.events.extend(shut.then_some(egui::ViewportEvent::Close));
 		let app = &mut self.app;
 		app.agents();
 		let mut o = self.ctx.run_ui(i, |ui| {
+			app.close(ui.ctx());
 			app.dropped(ui.ctx());
 			app.frame(ui);
 		});
+		// as the window library does it
+		let said = |c| o.viewport_output.values().any(|v| v.commands.contains(&c));
+		self.gone |= shut && !said(egui::ViewportCommand::CancelClose);
+		self.shut = said(egui::ViewportCommand::Close);
 		// pictures go to the card at once, as in a window; those of the frame before are not needed any longer
 		{
 			let cx = &self.app.cx;
@@ -313,6 +325,19 @@ impl Headless {
 		self.app.cx.prefs.agents = true;
 		self.frame(Vec::new());
 		self.app.bridge.as_ref().map(|b| b.port)
+	}
+	/// Ask about unsaved work, as the window does. Otherwise it may go here without a word.
+	pub fn careful(&mut self) {
+		self.app.cx.sure = false;
+	}
+	/// Press the X of the window.
+	pub fn close(&mut self) {
+		self.shut = true;
+		self.frames(4);
+	}
+	/// The program has ended.
+	pub fn gone(&self) -> bool {
+		self.gone
 	}
 	/// Does a widget wait for keys?
 	pub fn focused(&self) -> bool {
