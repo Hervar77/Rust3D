@@ -5,6 +5,8 @@ still change between minor versions.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 ### Added
 - `.blend` files can be written: objects, modifiers, constraints, materials and node trees, rigs, animation, hair and drawings
   stay editable. Compositor, video strips and simulations are left out, and the export says so
