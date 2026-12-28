@@ -148,7 +148,20 @@ claude mcp add rust3d -- "C:/path/to/r3d.exe" mcp --bridge     works in the wind
 
 ## Speed
 
-RTX 4070 Ti, Ryzen 5 5600, Windows 11; the middle one of five runs of `r3d bench`:
+The same scene in Blender, Rust3D and three.js. The times are for the whole film of 48 pictures, 1920 x 1080 each, from the start
+of the program to the last picture:
+
+![One scene in three programs. Path tracing with 256 samples: Blender Cycles 5 min 37 s, Rust3D 1 min 51 s, three.js path tracer 12 min 30 s. Real time: Blender EEVEE 43.7 s, Rust3D 14.4 s, three.js WebGPU 13.0 s](docs/images/compare.webp)
+
+- **Path tracing:** the same settings in all three, and nearly the same picture. Rust3D is 3 times as fast as Cycles and nearly 7 times
+  as fast as the path tracer for three.js.
+- **Real time:** each program draws in its own way, so the pictures differ. three.js is the fastest, and leaves out the light and the
+  reflections that go from thing to thing. Rust3D traces paths here as well, only fewer of them.
+- **The first picture** takes Rust3D as long as Cycles, because the denoiser has to start. The gain comes with the pictures after it.
+
+Versions, settings and more numbers: [docs/BENCH.md](docs/BENCH.md#beside-other-programs).
+
+Rust3D by itself, on an RTX 4070 Ti, Ryzen 5 5600 and Windows 11; the middle one of five runs of `r3d bench`:
 
 | Job | Time |
 |---|---|

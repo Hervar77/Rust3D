@@ -41,3 +41,28 @@ an issue, together with the names of card and processor.
 The path traced scene has five objects of metal, glass, plastic and matt stuff under two area lamps, with 8 bounces and no
 denoiser. With the denoiser a picture takes about 0.1 s longer. The first time, while the driver prepares it, it can
 take several seconds: 2 to 10 s have been measured on this machine.
+
+## Beside other programs
+
+2026-12-24, on the machine above. Blender 5.2.2, three.js r187 with three-gpu-pathtracer 0.0.31 in Chrome, Rust3D 0.1.0. One film of
+48 pictures, 1920 x 1080: a turning knot of gold, balls of glass and lacquer, a vase, 128 beads on a table of wood, two area lamps, a
+moving camera. The film is in the [README](../README.md#speed).
+
+| | First picture | Each further one | Whole film | Memory | Of the card |
+|---|---|---|---|---|---|
+| Blender, Cycles | 14.7 s | 6.85 s | 337 s | 3.8 GB | 2.5 GB |
+| Rust3D, path tracer | 15.2 s | 2.04 s | 111 s | 2.8 GB | 1.6 GB |
+| three.js, path tracer | 24.0 s | 15.45 s | 750 s | 4.1 GB | 1.0 GB |
+| Blender, EEVEE | 13.8 s | 0.63 s | 43.7 s | 3.4 GB | 1.5 GB |
+| Rust3D, real time | 8.3 s | 0.13 s | 14.4 s | 2.5 GB | 1.2 GB |
+| three.js, WebGPU | 7.3 s | 0.12 s | 13.0 s | 2.9 GB | 0.5 GB |
+
+- The scene was built once; all three got the same meshes, materials, pictures, lamps and camera. All of them handed over linear
+  light, and one script developed the pictures.
+- Path tracers: 256 samples for every pixel, none left out where it is clean already, 12 bounces, Open Image Denoise on the card.
+- Real time: EEVEE with 64 samples and its ray tracing switched on, Rust3D with 16 samples and the denoiser, three.js with its
+  ordinary renderer and no added effects.
+- Every program ran once before, so that its shaders were ready on the disk. Nothing else used the card.
+- For a single small picture Cycles is done first: 2.7 s against 10.3 s, because the denoiser takes 7 to 10 s to start here.
+- Without a denoiser and with the same samples, the noise of Cycles and Rust3D is the same (2.75 and 2.73 at 256 samples, in steps of 0
+  to 255), that of three.js is higher (3.52).
