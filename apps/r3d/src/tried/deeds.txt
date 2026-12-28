@@ -229,7 +229,7 @@ text.edit {"strokes": ["T"], "from": 0, "to": 3, "insert": "ONE"}
 text.measure {"strokes": ["T"]}
 text.on_path {"strokes": ["T"], "path": "Line"}
 text.count {"strokes": ["T"], "from": 0, "to": 100, "text": "{value:.0}"}
-text.load_font {"path": "C:/Windows/Fonts/arial.ttf"}
+text.load_font {"path": "$/font.ttf"}
 == drawing
 palette.add {"name": "Mine", "colors": ["#ff0000", "#00ff00"]}
 palette.remove_color {"palette": "Mine", "index": 0}

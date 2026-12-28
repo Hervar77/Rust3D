@@ -530,6 +530,7 @@ fn supplies(to: &std::path::Path) {
 	b.extend(n.to_le_bytes());
 	b.extend(v);
 	w("beat.wav", &b);
+	w("font.ttf", include_bytes!("../../../../crates/r3d-geom/assets/inter-latin.ttf"));
 	w("talk.srt", b"1\n00:00:00,100 --> 00:00:00,900\nHello\n\n2\n00:00:01,000 --> 00:00:02,000\nagain\n");
 	w("table.cube", b"LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n");
 	let npy = |kind: &str, shape: &str, data: Vec<u8>| {
@@ -554,7 +555,9 @@ fn commands_do_what_they_are_for() {
 	let (reg, states) = setting();
 	let r = Report::new();
 	let mut parts: Vec<(&str, Vec<&str>)> = Vec::new();
-	for l in include_str!("deeds.txt").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+	// films can only be written on Windows
+	let film = |l: &str| l.contains(".mp4") || l.contains("[\"film\"]");
+	for l in include_str!("deeds.txt").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#') && (cfg!(windows) || !film(l))) {
 		match l.strip_prefix("== ") {
 			Some(n) => parts.push((n, Vec::new())),
 			None => parts.last_mut().unwrap().1.push(l),
