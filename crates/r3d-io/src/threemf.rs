@@ -769,10 +769,22 @@ mod tests {
 	use super::*;
 
 	const MM: Space = Space { y_up: false, scale: 0.001 };
-	fn pack(name: &str, l: &[(&str, &str)]) -> std::path::PathBuf {
+	struct Pack(std::path::PathBuf);
+	impl std::ops::Deref for Pack {
+		type Target = std::path::Path;
+		fn deref(&self) -> &Self::Target {
+			&self.0
+		}
+	}
+	impl Drop for Pack {
+		fn drop(&mut self) {
+			_ = std::fs::remove_file(&self.0);
+		}
+	}
+	fn pack(name: &str, l: &[(&str, &str)]) -> Pack {
 		let p = std::env::temp_dir().join(format!("r3d-3mf-{}-{name}.3mf", std::process::id()));
 		std::fs::write(&p, crate::zip::print(&l.iter().map(|(n, t)| (n.to_string(), t.as_bytes().to_vec())).collect::<Vec<_>>(), true).unwrap()).unwrap();
-		p
+		Pack(p)
 	}
 	const TETRA: &str = "<mesh><vertices><vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"10\" y=\"0\" z=\"0\"/><vertex x=\"0\" y=\"10\" z=\"0\"/><vertex x=\"0\" y=\"0\" z=\"10\"/></vertices><triangles><triangle v1=\"0\" v2=\"2\" v3=\"1\"/><triangle v1=\"0\" v2=\"1\" v3=\"3\"/><triangle v1=\"1\" v2=\"2\" v3=\"3\" PAINT/><triangle v1=\"0\" v2=\"3\" v3=\"2\"/></triangles></mesh>";
 
