@@ -117,13 +117,14 @@ fn on_the_card(doc: &Document, cases: &[(String, Json)], places: &[Vec3]) -> (Ve
 	);
 	progs.uses |= uses::DIFFUSE | uses::EMIT;
 	progs.apart = true;
+	let gpu = r3d_gpu::Gpu::shared().unwrap();
 	let mut d = Defines::default();
 	progs.defines(&mut d);
+	d.set("SOFT", !gpu.ray);
 	for (k, v) in [("BATCH", 1u32), ("CARDS", 0), ("THROUGH", 4), ("ENV", 1), ("NEE", 1), ("LAMPS", 1), ("EMITTERS", 1), ("MEDIA", 0), ("CAMERA_KINDS", 1), ("TEXTURES", 4)] {
 		d.set(k, v);
 	}
 	let src = progs.source(&d, &[include_str!("../../r3d-render/src/kernel.wgsl"), include_str!("../../r3d-render/src/media.wgsl"), include_str!("../../r3d-render/src/lobes.wgsl"), &main]).unwrap();
-	let gpu = r3d_gpu::Gpu::shared().unwrap();
 	let t = std::time::Instant::now();
 	let m = gpu.shader("parity", &src).unwrap();
 	println!("module {:?}", t.elapsed());

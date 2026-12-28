@@ -836,7 +836,7 @@ impl Store {
 			one.add(Role::World, &c);
 			let mut d = Defines::default();
 			one.defines(&mut d);
-			d.set("BATCH", 1u32).set("THROUGH", 0u32).set("FINE", wide.div_ceil(w).min(4)).set("TEXTURES", if c.uses & uses::IMAGES != 0 { self.textures.len().max(1) } else { 0 });
+			d.set("SOFT", !gpu.ray).set("BATCH", 1u32).set("THROUGH", 0u32).set("FINE", wide.div_ceil(w).min(4)).set("TEXTURES", if c.uses & uses::IMAGES != 0 { self.textures.len().max(1) } else { 0 });
 			let src = one.source(&d, &[include_str!("bake.wgsl")])?;
 			let layout = gpu.layout("sky", ShaderStages::COMPUTE, &[storage_rw()]);
 			let pipe = p.kernels.get(gpu, "world light", &src, "main", &[&self.layouts[0], &self.layouts[1], &layout])?;
