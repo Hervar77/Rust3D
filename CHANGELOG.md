@@ -5,6 +5,20 @@ still change between minor versions.
 
 ## [Unreleased]
 
+### Added
+- `.blend` files can be written: objects, modifiers, constraints, materials and node trees, rigs, animation, hair and drawings
+  stay editable. Compositor, video strips and simulations are left out, and the export says so
+- 3MF for 3D printing, in both directions: millimetres, materials, colours, pictures, and the parts of files from slicers
+- Thickness of walls: the thinnest place, thin faces selected or shown in colour, and a ruler through the wall under the
+  pointer (Shift)
+- Linux: the program builds from source there without changes and its tests pass. Films cannot be written there yet
+- Collections have an offset for the objects that show them
+
+### Fixed
+- `.blend` import: constraints of bones in the spaces of pose, parent and owner, the size of instances on faces, the offset of
+  collections, actions that repeat, animated strength of the world, drivers that look along own axes
+- Worlds made of nodes can be drawn on graphics cards without ray tracing
+
 ## [0.1.0] - 2026-12-24
 
 The first public release.
