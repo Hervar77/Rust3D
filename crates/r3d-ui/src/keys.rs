@@ -33,7 +33,6 @@ pub fn presses(ctx: &egui::Context) -> Vec<Press> {
 }
 /// Whether a digit came from the number block; the interface library does not tell.
 #[allow(unsafe_code)]
-#[cfg_attr(not(windows), allow(unused_variables))]
 fn pad(k: Key) -> bool {
 	#[cfg(windows)]
 	{
@@ -62,7 +61,7 @@ fn pad(k: Key) -> bool {
 		unsafe { GetKeyState(vk) < 0 }
 	}
 	#[cfg(not(windows))]
-	false
+	crate::numpad::last(k)
 }
 /// The keys held in `Ctrl+Shift+E`, and what comes behind them.
 fn held(s: &str) -> Option<(Modifiers, &str)> {

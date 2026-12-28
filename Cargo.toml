@@ -83,6 +83,8 @@ unicode-segmentation = "1.14"
 tiny-skia-path = "0.12"
 usvg = { version = "0.51", default-features = false, features = ["text"] }
 wgpu = "30.0"
+# the version eframe has
+winit = { version = "0.30", default-features = false }
 zstd = "0.13"
 
 [workspace.lints.rust]
