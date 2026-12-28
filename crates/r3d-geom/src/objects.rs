@@ -2,7 +2,7 @@
 use crate::edit::{self, v3};
 use crate::mods::{self, boolean, decimate, meta, remesh};
 use crate::voxel::Place;
-use crate::{curve, flat, normals, prim};
+use crate::{curve, flat, normals, prim, wall};
 use anyhow::{Context as _, Result, anyhow, bail};
 use glam::{Mat4, Vec3};
 use r3d_core::commands::{add_object, bake_matrix, set_world};
@@ -328,6 +328,18 @@ params! {
 	struct Measure {
 		/// Object names. Empty: the selected objects.
 		objects: Vec<String>,
+		/// After the modifiers
+		evaluated: bool = true,
+	}
+	struct WallThickness {
+		/// Object names. Empty: the selected objects.
+		objects: Vec<String>,
+		/// Thinnest wall that is allowed, in scene units: tells how much of the surface lies below. 0 = only measure
+		limit: f32,
+		/// Places measured over the surface besides one at every face
+		samples: u32 = 20000,
+		/// Where two sides meet at more than this many degrees it is the edge of a block and no thin wall
+		corner: f32 = 40.0,
 		/// After the modifiers
 		evaluated: bool = true,
 	}
@@ -1013,6 +1025,31 @@ fn measure(s: &mut Session, a: Measure) -> Result<Json> {
 	Ok(json!({ "objects": out }))
 }
 
+fn wall_thickness(s: &mut Session, a: WallThickness) -> Result<Json> {
+	let mut out = Vec::new();
+	for o in s.targets(&a.objects)? {
+		let m = if a.evaluated { as_mesh(s, o)? } else { mods::applied(&s.doc, o, None, 0)? };
+		let w = wall::Body::new(&m, s.doc.world_matrix(o)).measure(a.samples.min(5_000_000) as usize, a.corner.to_radians());
+		let mut j = json!({
+			"name": s.doc.objects.get(o).unwrap().name, "area": w.area, "without_wall": (w.bare / w.area.max(f64::MIN_POSITIVE)).abs(), "corners": w.corners(),
+			"open_edges": w.open, "inside_out": w.inside_out,
+		});
+		if let Some(l) = w.least() {
+			let (p, mean) = w.spread(&[0.01, 0.05, 0.5, 0.95]);
+			j["min"] = json!(l.thickness);
+			j["at"] = json!({ "from": l.from.to_array(), "to": l.to.to_array(), "face": l.face });
+			j["mean"] = json!(mean);
+			j["percentiles"] = json!({ "1": p[0], "5": p[1], "50": p[2], "95": p[3] });
+		}
+		if a.limit > 0.0 {
+			let (faces, area) = w.thin(a.limit);
+			j["thin"] = json!({ "limit": a.limit, "ok": faces.is_empty() && w.bare == 0.0, "faces": faces.len(), "share": area / w.area.max(f64::MIN_POSITIVE) });
+		}
+		out.push(j);
+	}
+	Ok(json!({ "objects": out }))
+}
+
 pub fn register(r: &mut Registry) {
 	r.add::<AddMesh, _, _>("object.add_mesh", "Mesh", "Add a basic shape. In edit mode it goes into the mesh being edited.", add_mesh).menu("Add");
 	r.add::<Convert, _, _>("object.convert", "Convert", "Turn curves, text and the result of modifiers into plain meshes, or meshes into curves.", convert).menu("Object");
@@ -1088,6 +1125,7 @@ pub fn register(r: &mut Registry) {
 	r.add::<LatticeMove, _, _>("lattice.transform", "Move Lattice Points", "Move, turn and scale points of a lattice.", move_lattice).menu("Object/Modifiers");
 	r.add::<Hook, _, _>("mesh.hook", "Hook", "Tie the selected vertices to an object, a new empty by default.", hook).poll(edit::in_edit_mode).keys(&["edit:Ctrl+H"]).menu("Mesh/Vertex");
 	r.add::<Measure, _, _>("object.measure", "Measure", "Area, volume, edge lengths, bounds and counts of objects in world units.", measure).menu("Object").no_undo();
+	r.add::<WallThickness, _, _>("object.wall_thickness", "Wall Thickness", "How thick the walls of objects are, straight inwards from the surface, in world units: the thinnest place, how the thicknesses are spread, how much lies below a limit, and whether the body is closed. For 3D printing and casting.", wall_thickness).menu("Object").no_undo();
 }
 
 #[cfg(test)]
@@ -1219,5 +1257,22 @@ mod tests {
 		assert!((volume(&mesh(&s)) - 8.0).abs() < 0.05 && mesh(&s).faces() < 500);
 		let r = run(&mut s, "object.measure", json!({}));
 		assert!((r["objects"][0]["volume"].as_f64().unwrap() - 8.0).abs() < 0.05);
+	}
+	#[test]
+	fn walls_are_told_and_found() {
+		let mut s = empty();
+		run(&mut s, "modifier.add", json!({ "object": "Thing", "kind": "solidify", "params": { "thickness": 0.1, "use_even_offset": true } }));
+		run(&mut s, "object.transform", json!({ "objects": ["Thing"], "scale": [2, 2, 2] }));
+		let r = run(&mut s, "object.wall_thickness", json!({ "objects": ["Thing"], "limit": 0.3 }));
+		let r = &r["objects"][0];
+		assert!((r["min"].as_f64().unwrap() - 0.2).abs() < 1e-3 && r["thin"]["ok"] == false && r["thin"]["share"].as_f64().unwrap() > 0.5 && r["open_edges"] == 0, "{r}");
+		let r = run(&mut s, "object.wall_thickness", json!({ "objects": ["Thing"], "limit": 0.3, "evaluated": false }));
+		assert!((r["objects"][0]["min"].as_f64().unwrap() - 4.0).abs() < 1e-3 && r["objects"][0]["thin"]["ok"] == true, "{r}");
+		// a plate with a thick block beside it: only the faces of the plate are picked
+		let mut s = session(&flat::join(&[(&prim::cube(2.0), Mat4::IDENTITY), (&prim::cube(2.0), Mat4::from_scale_rotation_translation(Vec3::new(1.0, 1.0, 0.05), Default::default(), Vec3::X * 5.0))]));
+		run(&mut s, "mesh.select_mode", json!({ "mode": "face" }));
+		let r = run(&mut s, "mesh.select_thin", json!({ "limit": 0.2 }));
+		assert_eq!(r["found"], 2, "{r}");
+		assert_eq!(mesh(&s).bools(attr::SEL_FACE).unwrap().iter().filter(|b| **b != 0).count(), 2);
 	}
 }

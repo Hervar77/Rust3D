@@ -1,4 +1,4 @@
-//! Rulers in the 3D view. A drag lays one, a drag on its middle bends it into an angle. They belong to the scene and are
+//! Rulers in the 3D view. A drag lays one, a drag on its middle bends it into an angle, Shift lays one through a wall. They belong to the scene and are
 //! seen while the tool is chosen.
 use super::modelling::mouse;
 use super::view3d;
@@ -26,7 +26,7 @@ pub fn register() {
 }
 
 /// Two ends, or two ends with the corner of an angle between them.
-type Ruler = Vec<Vec3>;
+pub(super) type Ruler = Vec<Vec3>;
 pub fn rulers(cx: &Cx) -> Vec<Ruler> {
 	let Some(Value::List(l)) = cx.s.doc.active_scene().tools.extra.get("rulers") else { return Vec::new() };
 	// a file read as text has lists of numbers instead of vectors
@@ -37,14 +37,14 @@ pub fn rulers(cx: &Cx) -> Vec<Ruler> {
 	};
 	l.iter().filter_map(|r| if let Value::List(r) = r { Some(r) } else { None }).map(|r| r.iter().filter_map(point).collect::<Ruler>()).filter(|r| (2..=3).contains(&r.len())).collect()
 }
-fn store(cx: &mut Cx, l: &[Ruler]) {
+pub(super) fn store(cx: &mut Cx, l: &[Ruler]) {
 	cx.set(AT, &Value::List(l.iter().map(|r| Value::List(r.iter().map(|p| Value::Vec3(*p)).collect())).collect()));
 }
 /// The one touched last.
 fn active(ui: &Ui) -> usize {
 	ui.data(|d| d.get_temp(Id::unique(AT))).unwrap_or(usize::MAX)
 }
-fn activate(ui: &Ui, i: usize) {
+pub(super) fn activate(ui: &Ui, i: usize) {
 	ui.data_mut(|d| d.insert_temp(Id::unique(AT), i));
 }
 
@@ -109,6 +109,9 @@ fn begin(cx: &mut Cx, vp: &Vp, v: Option<&View>, at: Pos2, id: &str, _: &Start) 
 		return None;
 	}
 	cx.commit();
+	if super::walls::asked(cx, id) {
+		return super::walls::Through::new(cx, vp, v, at).map(|t| Box::new(t) as Box<dyn Modal>);
+	}
 	let mut all = rulers(cx);
 	let mut best: Option<(f32, (usize, usize))> = None;
 	for (i, r) in all.iter().enumerate() {
@@ -196,7 +199,7 @@ fn label(p: &egui::Painter, at: Pos2, t: &str, c: Color32) {
 	p.rect_filled(r, 4.0, Color32::from_black_alpha(190));
 	p.galley(r.min + V2::new(5.0, 2.0), g, c);
 }
-fn draw(cx: &Cx, vp: &Vp, p: &egui::Painter, r: &[Vec3], on: bool) {
+pub(super) fn draw(cx: &Cx, vp: &Vp, p: &egui::Painter, r: &[Vec3], on: bool) {
 	let c = if on { theme::ACTIVE } else { theme::TEXT };
 	let dark = Color32::from_black_alpha(170);
 	for w in r.windows(2) {
@@ -238,7 +241,7 @@ fn front(cx: &mut Cx, ui: &mut Ui, resp: &egui::Response, vp: &Vp, _: &EvalScene
 		draw(cx, vp, &p, r, i == on);
 	}
 	if resp.contains_pointer() && cx.tool.is_none() {
-		cx.hint = tr(if l.is_empty() { "Drag: measure a length, Ctrl: snap" } else { "Drag: measure a length, on a ruler: bend it to an angle, X: remove the active one" }).into();
+		cx.hint = tr(if l.is_empty() { "Drag: measure a length, Ctrl: snap, Shift: how thick the wall under the pointer is" } else { "Drag: measure a length, Shift: how thick the wall under the pointer is, on a ruler: bend it to an angle, X: remove the active one" }).into();
 	}
 }
 fn keys(cx: &mut Cx, ui: &Ui, _: &Vp, _: Option<&View>, _: Pos2) {

@@ -52,6 +52,30 @@ fn lengths_and_angles_are_measured() {
 	assert_eq!(h.session().doc.objects.iter().count(), 1, "and nothing else");
 	clean(&mut h);
 }
+#[test]
+fn walls_are_measured_and_coloured() {
+	let mut h = window();
+	run(&mut h, "object.add_mesh", json!({ "kind": "cube", "size": 2.0, "name": "Box" }));
+	run(&mut h, "modifier.add", json!({ "object": "Box", "kind": "solidify", "params": { "thickness": 0.05, "use_even_offset": true } }));
+	run(&mut h, "object.select", json!({ "objects": ["Box"] }));
+	look(&mut h, "1");
+	h.tool("measure");
+	h.hold(Modifiers::SHIFT);
+	let p = at(&h, 0.3, -1.0, 0.2);
+	h.drag(p - vec2(30.0, 0.0), p, LEFT);
+	h.hold(Modifiers::NONE);
+	let l = h.rulers();
+	assert!(l.len() == 1 && (l[0][0].distance(l[0][1]) - 0.05).abs() < 1e-3 && (l[0][1].x - 0.3).abs() < 0.02, "through the wall, not through the box: {l:?}");
+	h.overlays(&json!({ "walls": true, "wall_limit": 0.06 }));
+	h.frames(3);
+	assert!(h.written().iter().any(|t| t.contains("5 cm")), "{:?}", h.written());
+	let red = |h: &mut Headless| h.picture().unwrap().2.chunks(3).filter(|p| p[0] as i32 > p[2] as i32 + 90).count();
+	assert!(red(&mut h) > 5000, "thin walls are coloured");
+	h.overlays(&json!({ "walls": true, "wall_limit": 0.04 }));
+	h.frames(3);
+	assert!(red(&mut h) < 1000, "thick enough");
+	clean(&mut h);
+}
 fn stack(h: &mut Headless) -> Vec<String> {
 	h.session().doc.objects.iter().next().unwrap().1.modifiers.iter().map(|m| m.kind.clone()).collect()
 }

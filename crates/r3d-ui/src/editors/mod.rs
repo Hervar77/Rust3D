@@ -42,6 +42,7 @@ pub mod timeline;
 pub mod uv;
 mod uv_draw;
 pub mod view3d;
+pub mod walls;
 pub mod weights;
 
 /// What the parts for bones, brushes and shapes add to the 3D view and the properties. Safe to call twice.
@@ -59,6 +60,7 @@ pub fn register() {
 		overlays::register();
 		physics::register();
 		measure::register();
+		walls::register();
 		modelling::register();
 		object_keys::register();
 		curves::register();

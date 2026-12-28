@@ -72,7 +72,7 @@ const MENUS: Menus = &[
 	("Object/Parent", &[Sub("Set Parent To"), Sub("Clear Parent"), Rest("Object/Parent")]),
 	("Object/Collection", &[Sub("Move to Collection"), Sub("Link to Collection"), Rest("Object/Collection")]),
 	("Object/Convert", &[Do("Mesh", "object.convert", r#"{"target":"mesh"}"#), Do("Curve", "object.convert", r#"{"target":"curve"}"#), Rest("Object/Convert")]),
-	("Object/Mesh", &[Do("", "object.boolean", ""), Do("", "object.remesh", ""), Do("", "object.decimate", ""), Line, Do("", "object.measure", ""), Do("", "curve.measure", "")]),
+	("Object/Mesh", &[Do("", "object.boolean", ""), Do("", "object.remesh", ""), Do("", "object.decimate", ""), Line, Do("", "object.measure", ""), Do("", "object.wall_thickness", ""), Do("", "curve.measure", "")]),
 	("Object/Show", &[Do("", "object.hide", ""), Key("Hide Unselected", "Shift+H"), Do("", "object.show", ""), Line, Key("Local View", "Numpad/"), Rest("Object/Show")]),
 	("Move to Collection", &[]),
 	("Link to Collection", &[]),

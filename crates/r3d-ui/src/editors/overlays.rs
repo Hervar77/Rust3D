@@ -38,6 +38,10 @@ pub struct Show {
 	pub handles: u8,
 	pub curve_normals: bool,
 	pub curve_normal_size: f32,
+	/// what is thinner than the limit in colour
+	pub walls: bool,
+	/// scene units, 0 = a millimetre
+	pub wall_limit: f32,
 }
 impl Default for Show {
 	fn default() -> Self {
@@ -60,6 +64,8 @@ impl Default for Show {
 			handles: 1,
 			curve_normals: false,
 			curve_normal_size: 0.1,
+			walls: false,
+			wall_limit: 0.0,
 		}
 	}
 }
@@ -198,7 +204,7 @@ fn sizes(cx: &mut Cx, ui: &mut Ui, _: &egui::Response, vp: &Vp, s: &EvalScene) {
 	}
 }
 
-/// The part of the overlay menu that belongs to edit mode.
+/// The part of the overlay menu that belongs to the mode.
 pub fn menu(cx: &Cx, ui: &mut Ui, k: &mut Show) {
 	let num = |ui: &mut Ui, t: &str, v: &mut f32, max: f64| {
 		let mut x = *v as f64;
@@ -206,6 +212,9 @@ pub fn menu(cx: &Cx, ui: &mut Ui, k: &mut Show) {
 			*v = x as f32;
 		}
 	};
+	if matches!(cx.s.mode, r3d_core::Mode::Object | r3d_core::Mode::Edit) {
+		super::walls::menu(cx, ui, k);
+	}
 	match view3d::context(cx) {
 		"edit" => {
 			ui.separator();

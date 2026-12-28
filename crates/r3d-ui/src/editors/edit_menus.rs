@@ -27,7 +27,7 @@ const MESH: Menus = &[
 		Do("Material", "mesh.select_similar", r#"{"kind":"material"}"#), Do("Area", "mesh.select_similar", r#"{"kind":"area"}"#), Do("Polygon Sides", "mesh.select_similar", r#"{"kind":"sides"}"#), Do("Perimeter", "mesh.select_similar", r#"{"kind":"perimeter"}"#),
 		Do("Normal", "mesh.select_similar", r#"{"kind":"normal"}"#), Do("Coplanar", "mesh.select_similar", r#"{"kind":"coplanar"}"#), Do("Flat/Smooth", "mesh.select_similar", r#"{"kind":"smooth"}"#),
 	]),
-	("Select/All by Trait", &[Do("", "mesh.select_non_manifold", ""), Do("", "mesh.select_loose", ""), Do("", "mesh.select_interior", ""), Do("", "mesh.select_by_sides", ""), Do("", "mesh.select_sharp", ""), Do("", "mesh.select_material", ""), Do("", "mesh.select_group", ""), Rest("Select/All by Trait")]),
+	("Select/All by Trait", &[Do("", "mesh.select_non_manifold", ""), Do("", "mesh.select_loose", ""), Do("", "mesh.select_interior", ""), Do("", "mesh.select_by_sides", ""), Do("", "mesh.select_sharp", ""), Do("", "mesh.select_thin", ""), Do("", "mesh.select_material", ""), Do("", "mesh.select_group", ""), Rest("Select/All by Trait")]),
 	("Select/More or Less", &[Do("", "mesh.select_more", ""), Do("", "mesh.select_less", ""), Rest("Select/More or Less")]),
 	("Mesh", &[
 		Sub("Mesh/Transform"), Sub("Mesh/Mirror"), Line,

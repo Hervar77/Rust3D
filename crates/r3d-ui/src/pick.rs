@@ -261,6 +261,12 @@ impl Sight {
 		let (w, h) = v.size();
 		Some(Sight { probe: d.probe(v, 0, 0, w, h, 0).ok()?, w: w as i64, h: h as i64 })
 	}
+	/// The thing under the pointer: its number and where its surface is.
+	pub fn under(&self, vp: &Vp, p: Pos2) -> Option<(u32, Hit)> {
+		let (x, y) = vp.pixel(p);
+		let i = (x >= 0 && y >= 0 && x < self.w && y < self.h).then(|| (y * self.w + x) as usize).filter(|i| self.probe.ids[*i] != 0)?;
+		Some((self.probe.ids[i], Hit { point: self.probe.points[i], normal: self.probe.normals[i] }))
+	}
 	/// Not hidden behind a surface?
 	pub fn sees(&self, vp: &Vp, q: Vec3) -> bool {
 		let Some((x, y)) = vp.at(q).map(|a| vp.pixel(a)).filter(|p| p.0 >= 0 && p.1 >= 0 && p.0 < self.w && p.1 < self.h) else { return true };
