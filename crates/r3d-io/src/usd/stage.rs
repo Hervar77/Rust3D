@@ -1,6 +1,6 @@
 //! Opens a file with everything it refers to and works out what every prim says in the end:
 //! sublayers, references, payloads, inherited classes, specialized prims and chosen variants.
-use super::{Edit, Layer, Prim, Prop, Ref, Spec, V, bin, find, pack, text};
+use super::{Edit, Layer, Prim, Prop, Ref, Spec, V, bin, find, text};
 use anyhow::{Context, Result, ensure};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::path::Path;
@@ -33,7 +33,7 @@ impl Files {
 			return Ok(a.clone());
 		}
 		let b = std::fs::read(p).with_context(|| format!("cannot read '{p}'"))?;
-		let a: Archive = Arc::new(pack::parse(&b)?.into_iter().collect());
+		let a: Archive = Arc::new(crate::zip::parse(&b)?.into_iter().collect());
 		self.archives.insert(p.into(), a.clone());
 		Ok(a)
 	}
@@ -111,7 +111,7 @@ impl Stage {
 		let b = self.files.read(key)?;
 		if b.starts_with(b"PK") {
 			// the first file of a package is the scene
-			let first = pack::parse(&b)?.into_iter().next().context("the package is empty")?.0;
+			let first = crate::zip::parse(&b)?.into_iter().next().context("the package is empty")?.0;
 			let s = self.stack(&format!("{key}[{first}]"), depth + 1)?;
 			self.stacks.insert(key.into(), s.clone());
 			return Ok(s);

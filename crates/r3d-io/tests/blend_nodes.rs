@@ -221,6 +221,27 @@ fn graphs_do_what_they_do_there() {
 	let here = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/");
 	let (mut s, notes) = open(&format!("{here}nodes.blend"));
 	assert!(notes.is_empty(), "{notes:#?}");
+	graphs(&mut s);
+	// and the same when they were written and read again
+	let p = std::env::temp_dir().join(format!("r3d-nodes-{}.blend", std::process::id()));
+	let v = s.run("file.export", json!({ "path": p })).unwrap();
+	assert_eq!(v["notes"], json!([]));
+	let (mut s, notes) = open(&p.to_string_lossy());
+	if std::env::var("R3D_KEEP").is_err() {
+		std::fs::remove_file(&p).unwrap();
+	}
+	assert!(notes.is_empty(), "{notes:#?}");
+	graphs(&mut s);
+	// the groups out of nodes_lib.blend were linked; without that file they are missing, and it says so
+	let alone = std::env::temp_dir().join(format!("r3d-alone-{}.blend", std::process::id()));
+	std::fs::copy(format!("{here}nodes.blend"), &alone).unwrap();
+	let (s, notes) = open(&alone.to_string_lossy());
+	std::fs::remove_file(&alone).unwrap();
+	assert!(notes.iter().any(|n| n.contains("nodes_lib.blend")), "{notes:#?}");
+	assert_eq!(s.doc.objects.iter().count(), 5);
+}
+fn graphs(s: &mut Session) {
+	let here = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/");
 	let want: Json = serde_json::from_str(&std::fs::read_to_string(format!("{here}nodes.json")).unwrap()).unwrap();
 	let mut bad = Vec::new();
 	for (frame, objects) in want.as_object().unwrap() {
@@ -236,11 +257,21 @@ fn graphs_do_what_they_do_there() {
 		}
 	}
 	assert!(bad.is_empty(), "{}", bad.join("\n"));
-	// the groups out of nodes_lib.blend were linked; without that file they are missing, and it says so
-	let alone = std::env::temp_dir().join(format!("r3d-alone-{}.blend", std::process::id()));
-	std::fs::copy(format!("{here}nodes.blend"), &alone).unwrap();
-	let (s, notes) = open(&alone.to_string_lossy());
-	std::fs::remove_file(&alone).unwrap();
-	assert!(notes.iter().any(|n| n.contains("nodes_lib.blend")), "{notes:#?}");
-	assert_eq!(s.doc.objects.iter().count(), 5);
+}
+
+/// Reads files and writes them again: R3D_BLEND to R3D_OUT, or all of a folder into `again` in it.
+#[test]
+#[ignore = "a tool: writes files again"]
+fn write_files() {
+	let from = std::path::PathBuf::from(std::env::var("R3D_BLEND").unwrap());
+	let mut l = vec![(from.clone(), std::env::var("R3D_OUT").unwrap_or_default().into())];
+	if from.is_dir() {
+		std::fs::create_dir_all(from.join("again")).unwrap();
+		l = std::fs::read_dir(&from).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "blend")).map(|f| (f.clone(), from.join("again").join(f.file_name().unwrap()))).collect();
+	}
+	for (a, b) in l {
+		let (mut s, read) = open(&a.to_string_lossy());
+		let v = s.run("file.export", json!({ "path": b.to_string_lossy() })).unwrap();
+		println!("{}: {}", b.display(), json!({ "read": read, "written": v["notes"] }));
+	}
 }

@@ -133,7 +133,7 @@ arrangement; only the shortcuts are the usual ones.
 ## House rules
 - No code from GPL programs, not even for reading along. Algorithms from papers and permissive libraries (MIT, Apache-2.0,
   BSD, Zlib) only. Note the paper in a comment, and what a licence asks to be named in `NOTICE`.
-- *The reference* in comments and tests is the studio whose `.blend` files are read here. How it behaves was learned by
+- *The reference* in comments and tests is the studio whose `.blend` files are read and written here. How it behaves was learned by
   running it and measuring from outside (`tools/README.md`), never from its sources.
 - Tabs, long lines are fine, few and short comments that say why, English everywhere in the repository. Texts for people
   go through `tr()` in the interface; Turkish lives in one table, `r3d-ui/src/tr.txt` (its head has the terms to keep to).
@@ -150,3 +150,5 @@ arrangement; only the shortcuts are the usual ones.
 - Realtime view and final picture are one renderer. There is no second set of materials for a rasteriser to keep in step.
 - Booleans use the Rust port of the Manifold library; most of the rest of `r3d-geom` is written here from papers.
 - Films are read and written by Windows (Media Foundation), so no FFmpeg has to be installed.
+- A `.blend` file is written with copies of the blocks in `r3d-io/data/blend_base.blend`, a file of the reference with one of
+  everything (`tools/blend_base.py` makes it). So settings nobody here knows about keep the value a new block has there.

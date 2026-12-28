@@ -1,10 +1,11 @@
 //! Actions, drivers and NLA tracks, and the way from the property paths of the file to ours.
 use super::file::At;
 use super::rna::{self, Got};
-use super::{Import, join, pick, quoted};
+use super::data::letters;
+use super::{Import, join, kind_here, pick, place_of, quoted};
 use r3d_core::defs::{self, DefKind};
 use r3d_core::reflect::{seg, walk};
-use r3d_core::{Action, AnimData, DataKind, DataRef, Driver, DriverVar, FCurve, FModifier, Id, Keyframe, LightKind, Mesh, NlaExtend, NlaKind, NlaStrip, NlaTrack, Object, PropMap, Reflect, Samples, Value, World, WorldKind};
+use r3d_core::{Action, AnimData, DataKind, DataRef, Driver, DriverVar, FCurve, FModifier, Id, Keyframe, LightKind, Mesh, NlaExtend, NlaKind, NlaStrip, NlaTrack, Object, PropMap, Reflect, Samples, Value};
 
 /// A piece of a path: name, ["name"], [3].
 #[derive(Clone, Debug, PartialEq)]
@@ -40,37 +41,72 @@ fn tokens(p: &str) -> Option<Vec<Tok>> {
 /// Where a curve leads: block, path, factor of the values.
 type Goal = (DataRef, Vec<String>, f64);
 
-/// Names that are different here.
-fn renamed(kind: DataKind, p: &str) -> &[&'static str] {
-	match (kind, p) {
-		(_, "delta_rotation_euler") => &["delta_rotation"],
-		(DataKind::Object, "empty_display_size") => &["empty_size"],
-		(DataKind::Light, "energy") => &["power"],
-		(DataKind::Light, "shadow_soft_size") => &["radius"],
-		(DataKind::Light, "size") => &["size_x"],
-		(DataKind::Camera, "shift_x") => &["shift", "0"],
-		(DataKind::Camera, "shift_y") => &["shift", "1"],
-		(DataKind::Curve, "bevel_factor_start") => &["bevel_start"],
-		(DataKind::Curve, "bevel_factor_end") => &["bevel_end"],
-		(DataKind::Curve, "size") => &["text", "size"],
-		(DataKind::Material, "diffuse_color") => &["viewport_color"],
-		(DataKind::Material, "metallic") => &["viewport_metallic"],
-		(DataKind::Material, "roughness") => &["viewport_roughness"],
-		(DataKind::Mesh, "eval_time") => &["shape_time"],
-		_ => &[],
-	}
-}
-fn dof(p: &str) -> &str {
-	match p {
-		"use_dof" => "enabled",
-		"focus_distance" => "distance",
-		"aperture_fstop" => "fstop",
-		"aperture_blades" => "blades",
-		"aperture_rotation" => "rotation",
-		"aperture_ratio" => "ratio",
-		p => p,
-	}
-}
+/// Names that are different here: theirs and ours, for whole paths.
+pub(super) const NAMES: &[(DataKind, &str, &str)] = &[
+	(DataKind::Object, "delta_rotation_euler", "delta_rotation"),
+	(DataKind::Object, "empty_display_size", "empty_size"),
+	(DataKind::Object, "visible_volume_scatter", "visible_volume"),
+	(DataKind::Object, "is_holdout", "holdout"),
+	(DataKind::Object, "is_shadow_catcher", "shadow_catcher"),
+	(DataKind::Object, "instance_faces_scale", "instance_scale"),
+	(DataKind::Light, "energy", "power"),
+	(DataKind::Light, "shadow_soft_size", "radius"),
+	(DataKind::Light, "size", "size_x"),
+	(DataKind::Light, "use_shadow", "cast_shadow"),
+	(DataKind::Camera, "shift_x", "shift/0"),
+	(DataKind::Camera, "shift_y", "shift/1"),
+	(DataKind::Camera, "dof.use_dof", "dof/enabled"),
+	(DataKind::Camera, "dof.focus_distance", "dof/distance"),
+	(DataKind::Camera, "dof.aperture_fstop", "dof/fstop"),
+	(DataKind::Camera, "dof.aperture_blades", "dof/blades"),
+	(DataKind::Camera, "dof.aperture_rotation", "dof/rotation"),
+	(DataKind::Camera, "dof.aperture_ratio", "dof/ratio"),
+	(DataKind::Curve, "bevel_factor_start", "bevel_start"),
+	(DataKind::Curve, "bevel_factor_end", "bevel_end"),
+	(DataKind::Curve, "size", "text/size"),
+	(DataKind::Curve, "shear", "text/shear"),
+	(DataKind::Curve, "space_word", "text/word_spacing"),
+	(DataKind::Material, "diffuse_color", "viewport_color"),
+	(DataKind::Material, "metallic", "viewport_metallic"),
+	(DataKind::Material, "roughness", "viewport_roughness"),
+	(DataKind::Material, "alpha_threshold", "alpha_clip"),
+	(DataKind::Mesh, "eval_time", "shape_time"),
+	(DataKind::World, "mist_settings.start", "mist_start"),
+	(DataKind::World, "mist_settings.depth", "mist_depth"),
+	(DataKind::World, "light_settings.distance", "ao_distance"),
+	(DataKind::Sound, "distance_reference", "distance"),
+	(DataKind::Sound, "distance_max", "max_distance"),
+	(DataKind::Sound, "attenuation", "falloff"),
+	(DataKind::Sound, "cone_volume_outer", "cone_volume"),
+	(DataKind::Scene, "audio_volume", "volume"),
+	(DataKind::Scene, "audio_doppler_factor", "doppler"),
+	(DataKind::Scene, "view_settings.exposure", "grade/exposure"),
+	(DataKind::Scene, "view_settings.gamma", "grade/gamma"),
+	(DataKind::Scene, "render.resolution_x", "render/width"),
+	(DataKind::Scene, "render.resolution_y", "render/height"),
+	(DataKind::Scene, "render.resolution_percentage", "render/scale"),
+	(DataKind::Scene, "render.motion_blur_shutter", "render/shutter"),
+	(DataKind::Scene, "render.use_motion_blur", "render/motion_blur"),
+	(DataKind::Scene, "render.film_transparent", "render/transparent"),
+	(DataKind::Scene, "cycles.samples", "render/samples"),
+	(DataKind::Scene, "cycles.max_bounces", "render/max_bounces"),
+	(DataKind::Scene, "cycles.seed", "render/seed"),
+	(DataKind::Scene, "cycles.sample_clamp_direct", "render/clamp_direct"),
+	(DataKind::Scene, "cycles.sample_clamp_indirect", "render/clamp_indirect"),
+	(DataKind::Scene, "cycles.blur_glossy", "render/filter_glossy"),
+	(DataKind::Scene, "cycles.use_denoising", "render/denoise"),
+];
+/// The same for bones.
+pub(super) const BONES: &[(&str, &str)] = &[
+	("bbone_curveinx", "bbone_curve_in/0"),
+	("bbone_curveinz", "bbone_curve_in/1"),
+	("bbone_curveoutx", "bbone_curve_out/0"),
+	("bbone_curveoutz", "bbone_curve_out/1"),
+	("bbone_easein", "bbone_ease_in"),
+	("bbone_easeout", "bbone_ease_out"),
+	("bbone_rollin", "bbone_roll_in"),
+	("bbone_rollout", "bbone_roll_out"),
+];
 fn text(l: &[&str]) -> Vec<String> {
 	l.iter().map(|s| s.to_string()).collect()
 }
@@ -160,6 +196,16 @@ impl<'a> Import<'a> {
 	#[allow(clippy::type_complexity)]
 	fn place(&mut self, of: DataRef, t: &[Tok], index: &mut usize) -> Option<(Vec<Vec<String>>, Option<f64>)> {
 		let one = |p: Vec<String>| Some((vec![p], None));
+		let names: Option<Vec<&str>> = t.iter().map(|t| if let N(n) = t { Some(n.as_str()) } else { None }).collect();
+		if let Some(n) = names.map(|n| n.join(".")).and_then(|p| NAMES.iter().find(|n| n.0 == of.kind && n.1 == p)) {
+			let mut l = vec![text(&n.2.split('/').collect::<Vec<_>>())];
+			// one size for both sides of a square
+			if n.2 == "size_x" && self.doc.lights.get(of.id().unwrap_or(Id::NONE)).is_some_and(|l| l.size_x == l.size_y) {
+				l.push(text(&["size_y"]));
+			}
+			let c = self.doc.curves.get(of.id().unwrap_or(Id::NONE)).filter(|_| n.2 == "text/size");
+			return Some((l, c.map(|c| (letters(self.doc.fonts.get(c.text.font)) * self.scale) as f64)));
+		}
 		match t {
 			[S(p)] => one(text(&["props", p])),
 			[N(a), N(b), S(bone), rest @ ..] if a == "pose" && b == "bones" => {
@@ -167,7 +213,7 @@ impl<'a> Import<'a> {
 				match rest {
 					[S(x)] => p.extend(text(&["props", x])),
 					[N(c), ..] if c == "constraints" => p.extend(self.of_constraint(of, &p, rest, index)?),
-					[N(x)] => p.push(x.clone()),
+					[N(x)] => p.extend(BONES.iter().find(|n| n.0 == x).map_or(x.as_str(), |n| n.1).split('/').map(String::from)),
 					_ => return None,
 				}
 				one(p)
@@ -191,22 +237,11 @@ impl<'a> Import<'a> {
 				let p = match p.as_str() { "handle_left" => "left", "handle_right" => "right", p => p };
 				Some((vec![text(&["splines", &i.to_string(), "points", &j.to_string(), p])], matches!(p, "co" | "left" | "right").then_some(self.scale as f64)))
 			}
-			[N(k), N(p)] if k == "dof" => one(text(&["dof", dof(p)])),
+			[N(k), N(p)] if matches!(k.as_str(), "dof" | "render") => one(text(&[k, p])),
 			[N(k), N(p)] if k == "view_settings" => one(text(&["grade", p])),
-			[N(k), N(p)] if k == "render" => {
-				one(text(&["render", match p.as_str() { "resolution_x" => "width", "resolution_y" => "height", "resolution_percentage" => "scale", "motion_blur_shutter" => "shutter", p => p }]))
-			}
 			[N(k), N(p)] if k == "cycles" => one(text(&["render", p])),
 			[N(k), S(name), rest @ ..] if k == "nodes" => self.of_node(of, name, rest, index),
-			[N(p)] => {
-				let alias = renamed(of.kind, p);
-				let mut l = vec![if alias.is_empty() { vec![p.clone()] } else { text(alias) }];
-				// one size for both sides of a square
-				if p == "size" && self.doc.lights.get(of.id().unwrap_or(Id::NONE)).is_some_and(|l| l.size_x == l.size_y) {
-					l.push(text(&["size_y"]));
-				}
-				Some((l, None))
-			}
+			[N(p)] => one(text(&[p])),
 			_ => None,
 		}
 	}
@@ -222,20 +257,26 @@ impl<'a> Import<'a> {
 		out.extend(self.param(of, &head, p, index)?);
 		Some(out)
 	}
-	/// Parameter of a modifier or a constraint; one of three switches has a name of its own here.
+	/// Parameter of a modifier or a constraint: the one that is kept in this place there.
 	fn param(&self, of: DataRef, head: &[&str], p: &str, index: &mut usize) -> Option<Vec<String>> {
 		let b = self.doc.block(of)?;
-		let ends = [p.to_string(), format!("{p}_{}", ["x", "y", "z"].get(*index).unwrap_or(&"x"))];
-		for (i, e) in ends.iter().enumerate() {
-			let own = text(&["params", e]);
-			if walk(b, &[text(head), own.clone()].concat()).is_ok() {
-				if i == 1 {
+		let kind = walk(b, &[text(head), text(&["kind"])].concat()).ok()?.value();
+		let (what, end) = if head[head.len() - 2] == "modifiers" { (DefKind::Modifier, "ModifierData") } else { (DefKind::Constraint, "Constraint") };
+		let d = defs::def(what, kind.as_str()?)?;
+		let ty = rna::table().iter().find(|(k, t)| t.dna.ends_with(end) && kind_here(k) == d.id)?.1;
+		let own = |q: &str| Some(text(&["params", q]));
+		for q in &d.props {
+			match place_of(ty, &q.name) {
+				Some((n, _, None)) if n == p => return own(&q.name),
+				// one of three switches has a name of its own here
+				Some((n, _, Some(i))) if n == p && i == *index => {
 					*index = 0;
+					return own(&q.name);
 				}
-				return Some(own);
+				_ => {}
 			}
 		}
-		None
+		walk(b, &[text(head), text(&["params", p])].concat()).ok().and_then(|_| own(p))
 	}
 	fn of_group(&self, of: DataRef, m: &str, socket: &str) -> Option<Vec<String>> {
 		let o = self.doc.objects.get(of.id()?)?;
@@ -250,17 +291,6 @@ impl<'a> Import<'a> {
 		let p = match rest {
 			[N(i), I(n), N(v)] if i == "inputs" && v == "default_value" => {
 				let s = self.inputs.get(&(of, name.to_string(), *n))?.clone();
-				if let Some(w) = of.id::<World>().filter(|_| of.kind == DataKind::World)
-					&& let Some(w) = self.doc.worlds.get_mut(w)
-					&& w.kind != WorldKind::Nodes
-				{
-					let kind = w.nodes.find(name).map(|n| n.kind.as_str());
-					match (kind, s.as_str(), w.kind) {
-						(Some("background"), "Strength", _) => return Some((vec![text(&["strength"])], None)),
-						(Some("background"), "Color", WorldKind::Color) => return Some((vec![text(&["color"])], None)),
-						_ => w.kind = WorldKind::Nodes,
-					}
-				}
 				there(self, &["inputs", &s]).or_else(|| there(self, &["params", &s]))?
 			}
 			[N(o), I(_), N(v)] if o == "outputs" && v == "default_value" => ["value", "color", "direction"].iter().find_map(|p| there(self, &["params", p]))?,
@@ -340,6 +370,9 @@ impl<'a> Import<'a> {
 				k.value *= factor;
 				k.left_y *= factor;
 				k.right_y *= factor;
+				if k.amplitude > 1e-6 {
+					k.amplitude *= factor as f32;
+				}
 			}
 		}
 		for m in c.list("modifiers") {
@@ -507,7 +540,8 @@ impl<'a> Import<'a> {
 			}
 		}
 		let y = |p: &str| rna::yes(a, "Action", p);
-		let x = Action { name, curves, cyclic: y("use_cyclic"), use_range: y("use_frame_range"), frame_start: a.f("frame_start") as f64, frame_end: a.f("frame_end") as f64, props: self.props(a) };
+		// (that it is meant to be a cycle is a remark there: nothing repeats because of it)
+		let x = Action { name, curves, cyclic: false, use_range: y("use_frame_range"), frame_start: a.f("frame_start") as f64, frame_end: a.f("frame_end") as f64, props: self.props(a) };
 		let id = self.doc.actions.add(x);
 		self.actions.entry(k).or_default().push(id);
 		Some(id)
@@ -666,6 +700,19 @@ impl<'a> Import<'a> {
 					x.kind = "transform".into();
 					x.channel = rna::word(&v, "DriverTarget", "transform_type");
 					x.space = rna::word(&v, "DriverTarget", "transform_space").trim_end_matches("_space").into();
+					// without a parent the local space there is turned like the object itself
+					if x.space == "local" && a.str("pchan_name").is_empty() && self.objects.get(&a.key("id")).and_then(|o| self.doc.objects.get(*o)).is_some_and(|o| o.parent == Id::NONE) {
+						x.space = "own_axes".into();
+					}
+					let turn = rna::word(&v, "DriverTarget", "rotation_mode");
+					if let (Some(part), true) = (x.channel.strip_prefix("rot_"), turn == "quaternion" || turn.starts_with("swing")) {
+						match turn.strip_prefix("swing_twist_") {
+							Some(axis) if part == "w" => x.channel = format!("swing_{axis}"),
+							Some(axis) if part == axis => x.channel = format!("twist_{axis}"),
+							None if part == "w" => {}
+							_ => self.note(format!("{who}: the driver of {path} reads a part of a rotation that is another one here")),
+						}
+					}
 					if x.channel.starts_with("loc") && self.scale != 1.0 {
 						scaled.push((name.clone(), self.scale as f64));
 					}
@@ -749,7 +796,7 @@ impl<'a> Import<'a> {
 	}
 }
 /// Another text for a name in an expression.
-fn swap(e: &str, name: &str, by: &str) -> String {
+pub(super) fn swap(e: &str, name: &str, by: &str) -> String {
 	let mut out = String::new();
 	let mut word = String::new();
 	let flush = |w: &mut String, out: &mut String| {

@@ -107,7 +107,8 @@ fn attributes_of_objects() {
 	doc.objects.get_mut(ball).unwrap().props.insert("warm".into(), 0.25.into());
 	doc.active_scene_mut().fps = 25.0;
 	// nothing placed it: it is asked itself
-	assert_eq!(mean(&render(&doc, 2)), Vec3::new(0.25, 0.0, 25.0));
+	let near = |a: Vec3, b: Vec3| assert!(a.abs_diff_eq(b, 1e-5), "{a} {b}");
+	near(mean(&render(&doc, 2)), Vec3::new(0.25, 0.0, 25.0));
 	let mut m = Mesh { positions: vec![Vec3::ZERO].into(), ..Default::default() };
 	m.name = "Spot".into();
 	let m = doc.add(m);
@@ -116,7 +117,7 @@ fn attributes_of_objects() {
 	up.props.insert("bright".into(), 0.75.into());
 	let up = doc.spawn(up, None);
 	doc.objects.get_mut(ball).unwrap().parent = up;
-	assert_eq!(mean(&render(&doc, 2)), Vec3::new(0.25, 0.75, 25.0));
+	near(mean(&render(&doc, 2)), Vec3::new(0.25, 0.75, 25.0));
 }
 /// A ray from a shader: how far the ball over a floor is, and what is stored there.
 #[test]

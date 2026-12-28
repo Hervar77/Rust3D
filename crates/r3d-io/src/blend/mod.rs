@@ -3,13 +3,16 @@
 mod comp;
 mod data;
 mod file;
+mod make;
 mod map;
 mod motion;
 mod nodes;
+mod out;
 mod rna;
 mod shapes;
 mod trees;
 
+pub use out::{Settings as Out, write};
 use anyhow::{Context, Result};
 use file::{At, File};
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
@@ -280,7 +283,7 @@ impl<'a> Import<'a> {
 			Some(Got::Word(w)) => w.strip_prefix("color_").and_then(|n| n.parse().ok()).unwrap_or(0),
 			_ => 0,
 		};
-		let id = self.doc.collections.add(Collection { name: c.id(), hide_viewport: b("hide_viewport"), hide_render: b("hide_render"), hide_select: b("hide_select"), color_tag: color, ..Default::default() });
+		let id = self.doc.collections.add(Collection { name: c.id(), hide_viewport: b("hide_viewport"), hide_render: b("hide_render"), hide_select: b("hide_select"), color_tag: color, instance_offset: v3(c, "dupli_ofs") * self.scale, ..Default::default() });
 		self.collections.insert(k, id);
 		self.collection(c, id);
 		id
@@ -342,7 +345,7 @@ impl<'a> Import<'a> {
 			_ => {}
 		}
 		(o.instance_align, o.instance_scaled) = (b("use_instance_vertices_rotation"), b("use_instance_faces_scale"));
-		o.instance_scale = a.f("instance_faces_scale");
+		o.instance_scale = a.f("dupfacesca") / s;
 		(o.show_instancer_viewport, o.show_instancer_render) = (b("show_instancer_for_viewport"), b("show_instancer_for_render"));
 		o.props = self.props(a);
 		o.active_material = (a.i("actcol") - 1).max(0) as u32;
@@ -473,20 +476,8 @@ impl<'a> Import<'a> {
 		let Some(t) = rna::table().get(ty) else { return PropMap::new() };
 		let mut out = PropMap::new();
 		for p in &def.props {
-			let mut part = None;
-			let w = t.props.get(&p.name).or_else(|| {
-				// use_axis_x is one of three switches
-				let (head, end) = p.name.rsplit_once('_')?;
-				part = Some(["x", "y", "z"].iter().position(|x| *x == end)?);
-				t.props.get(head).filter(|w| w[1] == "B" || w[2].as_u64() == Some(3))
-			}).or_else(|| {
-				// "dimensions" is called noise_dimensions, voronoi_dimensions ... there
-				part = None;
-				let (a, b) = (format!("_{}", p.name), format!("{}_", p.name));
-				let mut l = t.props.iter().filter(|(k, _)| k.ends_with(&a) || k.starts_with(&b));
-				l.next().filter(|_| l.next().is_none()).map(|x| x.1)
-			});
-			let Some(g) = w.and_then(|w| rna::read(a, w)) else { continue };
+			let Some((_, w, part)) = place_of(t, &p.name) else { continue };
+			let Some(g) = rna::read(a, w) else { continue };
 			if let Some(v) = self.value(g, p, part) {
 				out.insert(p.name.clone(), v);
 			}
@@ -519,15 +510,11 @@ impl<'a> Import<'a> {
 				if p.options.is_empty() {
 					return Some(Value::Str(w));
 				}
-				let has = |s: &str| p.options.iter().any(|o| o.0 == s);
-				// track_negative_x -> -x, limitdist_inside -> inside, volume_xzx -> xz ...
-				let short = w.replace("negative_", "-");
-				let l = [w.clone(), short.clone(), short.split_once('_').map(|s| s.1.to_string()).unwrap_or_default(), w.trim_start_matches(|c: char| c != '_').trim_start_matches('_').to_string(), if w == "volume_xzx" { "xz".into() } else { String::new() }, if w.starts_with("no_") { "none".into() } else { String::new() }];
-				let Some(o) = l.iter().find(|s| has(s)).cloned().or_else(|| p.options.iter().map(|o| &o.0).filter(|o| w.ends_with(o.as_str())).max_by_key(|o| o.len()).cloned()) else {
+				let Some(o) = choice(&w, p) else {
 					self.note(format!("the choice {w} of {} does not exist here", p.name));
 					return None;
 				};
-				Value::Str(o)
+				Value::Str(o.into())
 			}
 			Got::Words(l) => Value::List(l.into_iter().map(Value::Str).collect()),
 			Got::Text(s) => Value::Str(s),
@@ -536,16 +523,11 @@ impl<'a> Import<'a> {
 	}
 	fn modifier(&mut self, m: &At<'a>, who: &str) -> Option<Modifier> {
 		let ty = rna::by_struct(m.name());
-		let kind = match ty.unwrap_or("") {
-			"SUBSURF" => "subdivision".into(),
-			"PARTICLE_SYSTEM" | "" => {
-				self.note(format!("{who}: {} is left out", m.name().trim_end_matches("ModifierData")));
-				return None;
-			}
-			"LAPLACIANSMOOTH" => "laplacian_smooth".into(),
-			t => t.to_lowercase(),
+		let Some(ty) = ty.filter(|t| *t != "PARTICLE_SYSTEM") else {
+			self.note(format!("{who}: {} is left out", m.name().trim_end_matches("ModifierData")));
+			return None;
 		};
-		let ty = ty?;
+		let kind = kind_here(ty);
 		let name = m.str("modifier.name");
 		let Some(d) = defs::def(DefKind::Modifier, &kind) else {
 			self.note(format!("{who}: the modifier {name} ({kind}) does not exist here"));
@@ -621,10 +603,7 @@ impl<'a> Import<'a> {
 		let name = c.str("name");
 		let data = c.ptr("data").map_or("", |d| d.name());
 		let ty = rna::by_struct(data);
-		let kind = match ty.unwrap_or("").trim_end_matches("_CON") {
-			"TRANSFORM" => "transformation".into(),
-			t => t.to_lowercase(),
-		};
+		let kind = kind_here(ty.unwrap_or(""));
 		let (Some(ty), Some(d)) = (ty, defs::def(DefKind::Constraint, &kind)) else {
 			self.note(format!("{who}: the constraint {name} ({data}) does not exist here"));
 			return None;
@@ -835,6 +814,40 @@ impl<'a> Import<'a> {
 		left.into_iter().for_each(|n| self.note(n));
 		self.compositor(a);
 	}
+}
+/// What one of their modifiers or constraints is called here.
+fn kind_here(ty: &str) -> String {
+	match ty.trim_end_matches("_CON") {
+		"SUBSURF" => "subdivision".into(),
+		"LAPLACIANSMOOTH" => "laplacian_smooth".into(),
+		"TRANSFORM" => "transformation".into(),
+		t => t.to_lowercase(),
+	}
+}
+/// Where they keep one of our settings: its name there, the place, and which part of it.
+fn place_of<'t>(t: &'t rna::Type, name: &str) -> Option<(&'t str, &'t serde_json::Value, Option<usize>)> {
+	if let Some((k, w)) = t.props.get_key_value(name) {
+		return Some((k, w, None));
+	}
+	// use_axis_x is one of three switches
+	if let Some((head, end)) = name.rsplit_once('_')
+		&& let Some(i) = ["x", "y", "z"].iter().position(|x| *x == end)
+		&& let Some((k, w)) = t.props.get_key_value(head).filter(|(_, w)| w[1] == "B" || w[2].as_u64() == Some(3))
+	{
+		return Some((k, w, Some(i)));
+	}
+	// "dimensions" is called noise_dimensions, voronoi_dimensions ... there
+	let (a, b) = (format!("_{name}"), format!("{name}_"));
+	let mut l = t.props.iter().filter(|(k, _)| k.ends_with(&a) || k.starts_with(&b));
+	l.next().filter(|_| l.next().is_none()).map(|(k, w)| (k.as_str(), w, None))
+}
+/// One of their words as a choice of ours.
+fn choice<'p>(w: &str, p: &'p PropDef) -> Option<&'p str> {
+	// track_negative_x -> -x, limitdist_inside -> inside, volume_xzx -> xz ...
+	let short = w.replace("negative_", "-");
+	let l = [w, &short, short.split_once('_').map_or("", |s| s.1), w.trim_start_matches(|c: char| c != '_').trim_start_matches('_'), match w { "volume_xzx" => "xz", "local_owner_orient" => "local_owner", _ => "" }, if w.starts_with("no_") { "none" } else { "" }];
+	let all = || p.options.iter().map(|o| o.0.as_str());
+	l.iter().find_map(|s| all().find(|o| o == s)).or_else(|| all().filter(|o| w.ends_with(o)).max_by_key(|o| o.len()))
 }
 /// Datablocks custom properties point to.
 fn mentioned<'a>(p: &At<'a>, out: &mut Vec<At<'a>>) {

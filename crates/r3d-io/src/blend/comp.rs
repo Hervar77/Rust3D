@@ -47,6 +47,8 @@ fn space(s: &str) -> Option<&'static str> {
 		_ => return None,
 	})
 }
+/// What the view layer writes down beside the picture, and our word for it.
+pub const PASSES: &[(&str, &str)] = &[("z", "depth"), ("mist", "mist"), ("position", "position"), ("normal", "normal"), ("vector", "motion"), ("uv", "uv"), ("object_index", "object_index"), ("material_index", "material_index"), ("ambient_occlusion", "ao"), ("emit", "emission"), ("environment", "environment"), ("cryptomatte_object", "cryptomatte"), ("cryptomatte_material", "cryptomatte"), ("cryptomatte_asset", "cryptomatte")];
 /// Pictures of a view layer that have names of their own: the name, and the word that asks for it here.
 fn own_passes(l: &At) -> Vec<(String, String)> {
 	let aov = l.list("aovs").into_iter().map(|a| (a.str("name"), format!("aov:{}{}", a.str("name"), if a.i("type") == 0 { ":float" } else { "" })));
@@ -86,11 +88,9 @@ impl<'a> Import<'a> {
 			self.doc.active_scene_mut().compositor = t;
 		}
 		self.doc.active_scene_mut().render.use_compositor = on;
-		// what the view layer writes down beside the picture
-		const WORDS: &[(&str, &str)] = &[("z", "depth"), ("mist", "mist"), ("position", "position"), ("normal", "normal"), ("vector", "motion"), ("uv", "uv"), ("object_index", "object_index"), ("material_index", "material_index"), ("ambient_occlusion", "ao"), ("emit", "emission"), ("environment", "environment"), ("cryptomatte_object", "cryptomatte"), ("cryptomatte_material", "cryptomatte"), ("cryptomatte_asset", "cryptomatte")];
 		if let Some(l) = a.list("view_layers").first() {
 			let yes = |p: &str| rna::yes(l, "ViewLayer", &format!("use_pass_{p}"));
-			let mut w: Vec<String> = WORDS.iter().filter(|w| yes(w.0)).map(|w| w.1.to_string()).collect();
+			let mut w: Vec<String> = PASSES.iter().filter(|w| yes(w.0)).map(|w| w.1.to_string()).collect();
 			w.extend(["diffuse", "glossy", "transmission"].iter().filter(|k| ["direct", "indirect", "color"].iter().any(|s| yes(&format!("{k}_{s}")))).map(|k| k.to_string()));
 			w.dedup();
 			let cycles = ["system_properties", "id_properties"].iter().filter_map(|f| l.ptr(f)).flat_map(|p| p.list("data.group")).find(|p| p.str("name") == "cycles");

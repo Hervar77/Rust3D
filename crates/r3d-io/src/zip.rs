@@ -1,5 +1,6 @@
-//! `.usdz`: a zip archive whose files are stored as they are, each at a multiple of 64 bytes.
+//! Zip archives, the wrapping of `.usdz` and `.3mf`.
 use anyhow::{Context, Result, ensure};
+use std::io::{Read, Write};
 
 fn u16_at(b: &[u8], i: usize) -> Result<usize> {
 	Ok(u16::from_le_bytes(b.get(i..i + 2).context("the archive ends early")?.try_into()?) as usize)
@@ -25,7 +26,6 @@ pub fn parse(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
 		let d = match how {
 			0 => d.to_vec(),
 			8 => {
-				use std::io::Read;
 				let mut v = Vec::with_capacity(size.min(small.saturating_mul(1100)));
 				flate2::read::DeflateDecoder::new(d).take(size as u64 + 1).read_to_end(&mut v).with_context(|| format!("'{name}' of the archive is broken"))?;
 				v
@@ -38,28 +38,39 @@ pub fn parse(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
 	}
 	Ok(o)
 }
-pub fn print(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
+/// `packed`: made smaller. Otherwise the files are stored as they are, each at a multiple of 64 bytes, as `.usdz` wants it.
+pub fn print(files: &[(String, Vec<u8>)], packed: bool) -> Result<Vec<u8>> {
 	let mut o: Vec<u8> = Vec::new();
 	let mut list: Vec<u8> = Vec::new();
-	for (name, d) in files {
-		ensure!(d.len() < u32::MAX as usize && o.len() + d.len() < u32::MAX as usize, "a usdz package cannot be larger than 4 GB");
+	for (name, whole) in files {
+		let small = if packed {
+			let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+			z.write_all(whole)?;
+			Some(z.finish()?).filter(|z| z.len() < whole.len())
+		} else {
+			None
+		};
+		let d = small.as_ref().unwrap_or(whole);
+		ensure!(whole.len() < u32::MAX as usize && o.len() + d.len() < u32::MAX as usize, "a package cannot be larger than 4 GB");
 		let at = o.len();
 		let mut crc = flate2::Crc::new();
-		crc.update(d);
+		crc.update(whole);
 		// a filler field moves the contents to the next multiple of 64
 		let bare = at + 30 + name.len();
-		let fill = (bare + 4).next_multiple_of(64) - bare;
+		let fill = if packed { 0 } else { (bare + 4).next_multiple_of(64) - bare };
 		let mut head: Vec<u8> = Vec::new();
-		[20u16, 0, 0, 0, 0x21].iter().for_each(|v| head.extend(v.to_le_bytes()));
-		[crc.sum(), d.len() as u32, d.len() as u32].iter().for_each(|v| head.extend(v.to_le_bytes()));
+		[20u16, 0, if small.is_some() { 8 } else { 0 }, 0, 0x21].iter().for_each(|v| head.extend(v.to_le_bytes()));
+		[crc.sum(), d.len() as u32, whole.len() as u32].iter().for_each(|v| head.extend(v.to_le_bytes()));
 		head.extend((name.len() as u16).to_le_bytes());
 		o.extend(b"PK\x03\x04");
 		o.extend(&head);
 		o.extend((fill as u16).to_le_bytes());
 		o.extend(name.as_bytes());
-		o.extend(0x1986u16.to_le_bytes());
-		o.extend((fill as u16 - 4).to_le_bytes());
-		o.resize(o.len() + fill - 4, 0);
+		if fill > 0 {
+			o.extend(0x1986u16.to_le_bytes());
+			o.extend((fill as u16 - 4).to_le_bytes());
+			o.resize(o.len() + fill - 4, 0);
+		}
 		o.extend(d);
 		list.extend(b"PK\x01\x02");
 		list.extend(20u16.to_le_bytes());
@@ -77,4 +88,17 @@ pub fn print(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
 	[size, at].iter().for_each(|v| o.extend(v.to_le_bytes()));
 	o.extend([0u8; 2]);
 	Ok(o)
+}
+
+#[cfg(test)]
+mod tests {
+	#[test]
+	fn there_and_back() {
+		let l = vec![("a/one.txt".to_string(), b"words ".repeat(400)), ("two.bin".to_string(), vec![7, 1, 200])];
+		for packed in [false, true] {
+			let b = super::print(&l, packed).unwrap();
+			assert_eq!(super::parse(&b).unwrap(), l);
+			assert_eq!(b.len() < 1000, packed);
+		}
+	}
 }

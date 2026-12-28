@@ -112,7 +112,7 @@ fn edge_slope(a: &Keyframe, b: &Keyframe, start: bool) -> f64 {
 }
 
 /// Slope of a monotone curve at key i: the harmonic mean of its neighbours, so it never overshoots.
-fn monotone_slope(c: &FCurve, i: usize) -> f64 {
+pub fn monotone_slope(c: &FCurve, i: usize) -> f64 {
 	let k = &c.keys;
 	let log = c.space == CurveSpace::Log;
 	let y = |v: f64| if log { v.max(1e-300).ln() } else { v };

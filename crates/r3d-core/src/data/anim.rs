@@ -245,7 +245,7 @@ pub struct DriverVar {
 	pub other: String,
 	#[prop(desc = "What `transform` reads: loc_x loc_y loc_z rot_x rot_y rot_z rot_w scale_x scale_y scale_z scale_avg swing_x swing_y swing_z twist_x twist_y twist_z")]
 	pub channel: String,
-	#[prop(desc = "Space of `transform`: world | transform (own channels, constraints left out) | local (constraints counted)")]
+	#[prop(desc = "Space of `transform`: world | transform (own channels, constraints left out) | local (constraints counted) | own_axes (local, seen along its own axes)")]
 	pub space: String,
 }
 

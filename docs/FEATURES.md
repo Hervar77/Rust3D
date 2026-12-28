@@ -20,7 +20,7 @@ Signs: **yes** works and has tests; **simpler** works, with the limits named; **
 | Add-ons in Python inside the program | simpler | commands with parameters, menus, keys, panels, handlers, reload while writing; no modifiers, nodes, drawing into views or modal tools in Python |
 | Languages | simpler | English and Turkish; a language is one text file |
 | Shortcuts and menus | simpler | the ones people know from other 3D programs, F9 changes the last operation, Q keeps favourites. Missing: a clipped region of the view, the view in four parts, walking |
-| Systems | simpler | built and tested on Windows with an NVIDIA card. The code has paths for others; nobody has tried them |
+| Systems | simpler | made and tested on Windows with an NVIDIA card. On Linux it builds and its tests pass on a card made of software (Mesa's lavapipe, without ray tracing hardware); the window was not tried there. For macOS the compiler accepts the code, for processors of Apple and Intel; it never ran. AMD and Intel cards were not tried |
 
 ## Modelling
 
@@ -33,7 +33,7 @@ Signs: **yes** works and has tests; **simpler** works, with the limits named; **
 | Metaballs | yes | a modifier that melts the vertices of a mesh together, `object.add_metaball`; five shapes, negative ones, whole collections. Two objects only melt together when they are in one collection that the modifier names |
 | NURBS surfaces | no | those of imported files come as meshes |
 | UV | yes | seams, angle based and conformal unwrapping, smart project, packing, tiles; pinned islands are no obstacles while packing; the UV editor has no proportional editing |
-| Measuring | simpler | lengths and angles; no wall thickness |
+| Measuring | yes | lengths, angles and the thickness of walls: the thinnest place, how much of the surface is thinner than a limit, thin faces selected or shown in colour, and a ruler through the wall under the pointer |
 | Sculpting | yes | 27 brushes, masks, face sets, dynamic topology, multiresolution, cloth and pose brushes in simple form. Voxel remesh leaves small loose chips inside unless `smallest` is set |
 
 ## Shading and textures
@@ -129,7 +129,8 @@ Signs: **yes** works and has tests; **simpler** works, with the limits named; **
 | Format | Read | Write | Notes |
 |---|---|---|---|
 | glTF / GLB, FBX, USD, Alembic, OBJ, PLY, STL | yes | yes | see the limits that each import reports |
-| `.blend` (5.x and older; files packed with gzip, from before 3.0, have to be saved again first) | yes | no | objects, meshes, rigs, animation, drivers, materials, compositor graphs (4.x and 5.x), speakers, scene settings, lattices, hair, points, metaballs, drawings; NURBS surfaces come as meshes, modifiers of drawings stay behind; pictures in sRGB, linear Rec.709, ACEScg and non-colour, other colour spaces are read as sRGB and told in the notes |
+| 3MF | yes | yes | in millimetres, with materials, colours per corner and pictures; the files of slicers with their part names, modifier and negative parts are read, their print settings are not. Checked with the library of the 3MF Consortium. No beam lattices, slices or encryption |
+| `.blend` (5.x and older; files packed with gzip, from before 3.0, have to be saved again first) | yes | yes | Read: objects, meshes, rigs, animation, drivers, materials, compositor graphs (4.x and 5.x), speakers, scene settings, lattices, hair, points, metaballs, drawings; NURBS surfaces come as meshes, modifiers of drawings stay behind; pictures in sRGB, linear Rec.709, ACEScg and non-colour, other colour spaces are read as sRGB and told in the notes. Written, as a file of version 5.2 that 4.5 opens as well: the same with modifiers, constraints and node trees as they are, not baked. 62 materials, lights and skies look the same to the last bit after a file went through here. Left out and told in the notes: compositor, video strips, simulations, and settings and nodes that only exist here; an object with a modifier like that is written as a mesh, a drawing with its modifiers applied. Metaballs and points stay the meshes they became |
 | OpenVDB | yes | yes | float, half, double and vector grids, zlib and blosc-lz4, numbered files; no point grids, no blosclz or snappy |
 | SVG, Lottie | yes | SVG | |
 | PNG, JPEG, WebP, TGA, BMP, TIFF, HDR, EXR (layers) | yes | yes | |

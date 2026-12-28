@@ -10,9 +10,11 @@ pub mod gltf_out;
 pub mod obj;
 pub mod ply;
 pub mod stl;
+pub mod threemf;
 pub mod usd;
 pub mod vdb;
 mod volume;
+mod zip;
 
 use anyhow::{Result, bail};
 use common::{Space, Take};
@@ -50,7 +52,7 @@ impl Default for Import {
 #[derive(Deserialize, JsonSchema)]
 #[serde(default)]
 struct Export {
-	/// File; the ending tells the format: fbx, glb, gltf, usd, usda, usdc, usdz, abc, obj, stl, ply, vdb (volumes; # in the name writes one file per frame)
+	/// File; the ending tells the format: blend, fbx, glb, gltf, usd, usda, usdc, usdz, abc, obj, stl, 3mf, ply, vdb (volumes; # in the name writes one file per frame)
 	path: String,
 	/// Only what is selected
 	selected: bool,
@@ -128,6 +130,13 @@ fn import(s: &mut Session, a: &Import) -> Result<serde_json::Value> {
 			let m = stl::read(&std::fs::read(&p)?, &common::stem(&p), &space(&a.up, false, a.scale)?)?;
 			put(&mut s.doc, vec![(m, vec![])])
 		}
+		"3mf" => {
+			// the file counts in millimetres
+			let unit = 0.001 / (s.doc.active_scene().unit_scale as f32).max(1e-9);
+			let (l, n) = threemf::read(&mut s.doc, &p, &space(&a.up, false, a.scale * unit)?)?;
+			notes = n;
+			l
+		}
 		"ply" => {
 			let m = ply::read(&std::fs::read(&p)?, &common::stem(&p), &space(&a.up, false, a.scale)?, a.merge_vertices)?;
 			put(&mut s.doc, vec![(m, vec![])])
@@ -156,7 +165,7 @@ fn import(s: &mut Session, a: &Import) -> Result<serde_json::Value> {
 			vec![o]
 		}
 		"r3d" => return s.quiet("file.append", json!({ "path": p })),
-		e => bail!("cannot read .{e} files; there are blend, fbx, glb, gltf, usd, abc, obj, stl, ply, vdb and r3d"),
+		e => bail!("cannot read .{e} files; there are blend, fbx, glb, gltf, usd, abc, obj, stl, 3mf, ply, vdb and r3d"),
 	};
 	if !a.collection.is_empty() {
 		let c = s.doc.find::<r3d_core::Collection>(&a.collection).unwrap_or_else(|| {
@@ -190,10 +199,26 @@ fn export(s: &mut Session, a: &Export) -> Result<serde_json::Value> {
 			return Ok(json!({ "path": p, "bytes": std::fs::metadata(&p)?.len(), "nodes": r.nodes, "triangles": r.triangles, "animations": r.animations, "notes": r.notes }));
 		}
 		"vdb" => return volume::export(&s.doc, &p, a.selected, space(&a.up, false, a.scale)?.basis().inverse(), &vdb::Settings { half: a.half, zip: a.pack }),
+		"3mf" => {
+			let unit = s.doc.active_scene().unit_scale as f32;
+			let r = threemf::write(&s.doc, &common::bodies(&s.doc, &take)?, &p, a.scale * unit * 1000.0)?;
+			let mut notes = r.notes;
+			if r.size.max_element() > 2000.0 {
+				notes.push(format!("the print is {:.0} mm long, because a unit of the scene counts as {} mm; for a scene in millimetres set scene/unit_scale to 0.001", r.size.max_element(), unit * 1000.0));
+			}
+			return Ok(json!({ "path": p, "bytes": std::fs::metadata(&p)?.len(), "objects": r.objects, "triangles": r.triangles, "size_mm": r.size.to_array(), "notes": notes }));
+		}
+		"blend" => {
+			let mut r = blend::write(&s.doc, &p, &blend::Out { selected: a.selected, animation: a.animation, lights: a.lights, cameras: a.cameras })?;
+			if a.scale != 1.0 {
+				r.notes.push("a .blend has the units of the scene: the scale is left out".into());
+			}
+			return Ok(json!({ "path": p, "bytes": std::fs::metadata(&p)?.len(), "objects": r.objects, "notes": r.notes }));
+		}
 		"obj" => obj::write(&s.doc, &common::bodies(&s.doc, &take)?, &space(&a.up, true, a.scale)?, &p)?,
 		"stl" => common::write(&p, &stl::write(&common::bodies(&s.doc, &take)?, &space(&a.up, false, a.scale)?))?,
 		"ply" => common::write(&p, &ply::write(&common::bodies(&s.doc, &take)?, &space(&a.up, false, a.scale)?, a.ascii))?,
-		e => bail!("cannot write .{e} files; there are fbx, glb, gltf, usd, usda, usdc, usdz, abc, obj, stl, ply and vdb"),
+		e => bail!("cannot write .{e} files; there are blend, fbx, glb, gltf, usd, usda, usdc, usdz, abc, obj, stl, 3mf, ply and vdb"),
 	}
 	Ok(json!({ "path": p, "bytes": std::fs::metadata(&p)?.len() }))
 }
@@ -217,7 +242,7 @@ pub fn init() {
 	});
 }
 pub fn register(r: &mut Registry) {
-	r.add::<Import, _, _>("file.import", "Import", "Bring in a file of another program: blend, fbx, glb, gltf, usd (usda, usdc, usdz), Alembic (abc), obj, stl, ply, OpenVDB (vdb). Another .r3d project is appended.", |s, a| import(s, &a)).menu("File");
-	r.add::<Export, _, _>("file.export", "Export", "Write the scene or the selection for another program or a game engine: fbx, glb, gltf, usd (usda, usdc, usdz), Alembic (abc, every frame baked), obj, stl, ply, OpenVDB (vdb, volumes only).", |s, a| export(s, &a)).no_undo().menu("File");
+	r.add::<Import, _, _>("file.import", "Import", "Bring in a file of another program: blend, fbx, glb, gltf, usd (usda, usdc, usdz), Alembic (abc), obj, stl, 3mf, ply, OpenVDB (vdb). Another .r3d project is appended.", |s, a| import(s, &a)).menu("File");
+	r.add::<Export, _, _>("file.export", "Export", "Write the scene or the selection for another program or a game engine: blend (with materials, modifiers and animation), fbx, glb, gltf, usd (usda, usdc, usdz), Alembic (abc, every frame baked), obj, stl, 3mf (for 3D printing, in millimetres), ply, OpenVDB (vdb, volumes only).", |s, a| export(s, &a)).no_undo().menu("File");
 	r.add::<game::Export, _, _>("file.export_game", "Export for Game Engine", "Write glb or fbx for Godot, Unity, Unreal or the web: levels of detail, collision shapes with the names the engine looks for, a triangle limit, smaller pictures. Tells triangles per level and draw calls.", |s, a| game::export(s, &a)).no_undo().menu("File");
 }

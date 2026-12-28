@@ -287,7 +287,7 @@ const TOOLS: &[Tool] = &[
 	},
 	Tool {
 		name: "file",
-		doc: "new (empty; with options {\"empty\": false} a cube, a camera and a light), open, save, import or export. The ending tells the format: .r3d projects; import and export take .glb, .gltf, .obj, .fbx, .stl, .ply, .usd, .svg, .blend (import) as far as the build has them.",
+		doc: "new (empty; with options {\"empty\": false} a cube, a camera and a light), open, save, import or export. The ending tells the format: .r3d projects; import and export take .glb, .gltf, .obj, .fbx, .stl, .3mf, .ply, .usd, .svg, .blend as far as the build has them.",
 		props: || json!({ "action": s("new | open | save | import | export"), "path": s("File"), "options": obj("Further parameters of the command") }),
 		need: &["action"],
 		run: |x, a| {

@@ -47,6 +47,7 @@ pub mod topo;
 pub mod tri;
 pub mod uv;
 pub mod voxel;
+pub mod wall;
 
 pub use modifier::{Geometry, ModCtx};
 pub use topo::Topo;

@@ -18,7 +18,7 @@ params! {
 		other: String,
 		/// What `transform` reads: loc_x loc_y loc_z rot_x rot_y rot_z scale_x scale_y scale_z scale_avg twist_x swing_x ...
 		channel: String,
-		/// Space of `transform`: world | transform (own channels) | local (constraints counted)
+		/// Space of `transform`: world | transform (own channels) | local (constraints counted) | own_axes (local, seen along its own axes)
 		space: String,
 	}
 	Add {

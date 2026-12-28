@@ -204,6 +204,7 @@ fn changes_below_and_inside() {
 	near(see(&s, 8.0, false).at(0.5, 0.5), [0, 255, 0, 255], 1);
 }
 #[test]
+#[cfg_attr(not(windows), ignore = "films can only be written on Windows")]
 fn exact_pictures_of_films() {
 	let (a, b) = (film("one", [180, 40, 40]), film("two", [40, 40, 180]));
 	let mut s = session();
@@ -316,7 +317,11 @@ fn kept_pictures() {
 	run(&mut s, "strip.add", json!({ "kind": "text", "text": "with a line around", "frame": 1, "params": { "size": 22, "location": [0.5, 0.42], "outline": 2, "color": [1.0, 0.8, 0.1, 1.0] } }));
 	run(&mut s, "strip.add", json!({ "kind": "text", "text": "Lower third", "frame": 1, "params": { "size": 16, "location": [0.05, 0.08], "align": "left", "anchor": "bottom", "background": "box", "background_color": [0.0, 0.3, 0.5, 0.8] } }));
 	set(&mut s, "with*", json!({ "rotation": 0.12, "opacity": 0.8 }));
-	golden("titles", &see(&s, 5.0, false));
+	let p = see(&s, 5.0, false);
+	// (the letters are those of the system)
+	if cfg!(windows) {
+		golden("titles", &p);
+	}
 	// modifiers, nine beside each other
 	let mut s = session();
 	let l: [(&str, Json); 12] = [

@@ -253,6 +253,16 @@ params! {
 	}
 }
 params! {
+	struct Thin {
+		/// Thinnest wall that is allowed, in scene units
+		limit: f32 = 0.1,
+		/// Where two sides meet at more than this many degrees it is the edge of a block and no thin wall
+		corner: f32 = 40.0,
+		/// set, add, remove or toggle
+		action: Pick,
+	}
+}
+params! {
 	struct BoxArg {
 		/// Lowest corner of the box, object space
 		min: [f32; 3] = [-1e30; 3],
@@ -781,6 +791,14 @@ pub fn register(r: &mut Registry) {
 			};
 			Ok((Elem::Face, t.faces().filter(|&f| ok(t.size(f))).collect()))
 		})
+	})
+	.menu(m)
+	.poll(in_edit_mode);
+	r.add::<Thin, _, _>("mesh.select_thin", "Thin Walls", "Select faces with less material behind them than the limit, measured straight inwards. The mesh is taken without its modifiers.", |s, a| {
+		let (o, id) = s.active_mesh()?;
+		let (w, m) = (s.doc.world_matrix(o), s.doc.meshes.get(id).unwrap());
+		let l = crate::wall::Body::new(m, w).measure(20_000, a.corner.to_radians()).thin(a.limit).0;
+		run(s, a.action, |_, _| Ok((Elem::Face, l)))
 	})
 	.menu(m)
 	.poll(in_edit_mode);

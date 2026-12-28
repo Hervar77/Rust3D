@@ -133,7 +133,7 @@ impl Names {
 			return n.clone();
 		}
 		if matches!(name, "path" | "output" | "folder" | "file") && !matches!(command.split('.').next(), Some("prop" | "action" | "anim" | "driver" | "motion")) {
-			let end = ["r3d", "png", "glb", "obj", "json", "svg", "wav", "exr", "fbx", "ply", "stl", "usda", "srt", "abc", "mp4"];
+			let end = ["r3d", "png", "glb", "obj", "json", "svg", "wav", "exr", "fbx", "ply", "stl", "3mf", "blend", "usda", "srt", "abc", "mp4"];
 			return format!("{}/{}.{}", self.folder, ["a", "b"][d.below(2)], end[d.below(end.len())]);
 		}
 		if name.contains("color") {

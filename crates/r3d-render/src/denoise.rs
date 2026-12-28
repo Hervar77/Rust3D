@@ -36,9 +36,24 @@ fn places() -> Vec<PathBuf> {
 		v.extend(d.ancestors().find(|a| a.file_name().is_some_and(|n| n == "target")).and_then(|t| t.parent()).map(|r| r.join("oidn")));
 	}
 	if !cfg!(windows) {
-		v.extend(["/usr/lib", "/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/local/lib", "/opt/oidn/lib"].map(PathBuf::from));
+		// (a folder may be the package as it comes, with its libraries in `lib`)
+		v = v.into_iter().flat_map(|d| [d.join("lib"), d]).collect();
+		v.extend(["/usr/lib", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/local/lib", "/opt/oidn/lib", "/opt/homebrew/lib"].map(PathBuf::from));
 	}
 	v
+}
+/// The library looks for its parts in `../lib` only. Those that lie beside it are opened first, then it knows them by name.
+#[cfg(not(windows))]
+fn parts(file: &std::path::Path) {
+	let names = |s: &str| ["libtbb.so.12", "libtbb.12.dylib"].contains(&s) || s.starts_with("libOpenImageDenoise_core.");
+	let mut l: Vec<PathBuf> = file.parent().and_then(|d| d.read_dir().ok()).into_iter().flatten().flatten().filter(|e| e.file_name().to_str().is_some_and(names)).map(|e| e.path()).collect();
+	l.sort_unstable_by(|a, b| b.cmp(a));
+	for p in l {
+		// SAFETY: a part of the library that is loaded next
+		if let Ok(lib) = unsafe { Library::new(&p) } {
+			std::mem::forget(lib);
+		}
+	}
 }
 
 fn load() -> Result<Api> {
@@ -49,7 +64,10 @@ fn load() -> Result<Api> {
 		#[cfg(windows)]
 		let lib: Library = libloading::os::windows::Library::load_with_flags(&file, libloading::os::windows::LOAD_WITH_ALTERED_SEARCH_PATH)?.into();
 		#[cfg(not(windows))]
-		let lib = Library::new(&file)?;
+		let lib = {
+			parts(&file);
+			Library::new(&file)?
+		};
 		macro_rules! get {
 			($n:literal) => {
 				*lib.get(concat!($n, "\0").as_bytes()).with_context(|| format!("{}: no {}", file.display(), $n))?

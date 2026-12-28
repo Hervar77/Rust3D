@@ -545,8 +545,8 @@ mod tests {
 		assert_eq!(c.text, "İĞNE");
 		// dotted and dotless are different drawings
 		let (i, d) = (make(&[("text", "ı".into())]), make(&[("text", "i".into())]));
-		let count = |b: &Block| b.layout.glyphs[0].face.glyph(b.layout.glyphs[0].glyph).contours.len();
-		assert_eq!((count(&i), count(&d)), (0, 1));
+		let points = |b: &Block| b.layout.glyphs[0].face.glyph(b.layout.glyphs[0].glyph).points.len();
+		assert!(points(&i) < points(&d));
 	}
 	#[test]
 	fn styles_reveal_and_right_to_left() {

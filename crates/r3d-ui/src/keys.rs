@@ -33,6 +33,7 @@ pub fn presses(ctx: &egui::Context) -> Vec<Press> {
 }
 /// Whether a digit came from the number block; the interface library does not tell.
 #[allow(unsafe_code)]
+#[cfg_attr(not(windows), allow(unused_variables))]
 fn pad(k: Key) -> bool {
 	#[cfg(windows)]
 	{
