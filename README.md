@@ -88,7 +88,7 @@ missing, is written down in [docs/FEATURES.md](docs/FEATURES.md).
 
 ### Files
 
-| Reads and writes | glTF / GLB, FBX, USD, Alembic, OBJ, PLY, STL, OpenVDB; SVG, Lottie; PNG, JPEG, WebP, EXR with layers; films (MP4 with H.264 or HEVC) |
+| Reads and writes | glTF / GLB, FBX, USD, Alembic, OBJ, PLY, STL, 3MF, OpenVDB; SVG, Lottie; PNG, JPEG, WebP, EXR with layers; films (MP4 with H.264 or HEVC) |
 |---|---|
 | **Reads** | `.blend` with objects, rigs, animation, materials, nodes and compositor; TGA, BMP, TIFF, HDR; IES; LUTs |
 | **Its own** | `.r3d`, compressed and readable JSON inside; saved automatically while you work |

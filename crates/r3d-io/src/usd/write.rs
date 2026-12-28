@@ -1,5 +1,5 @@
 //! The scene as one flat layer: Y up, metres, `UsdPreviewSurface` materials, `UsdSkel` skeletons and shapes.
-use super::{Edit, Layer, Prim, V, bin, pack, text};
+use super::{Edit, Layer, Prim, V, bin, text};
 use crate::common::{Look, Space, look_of, pixels, png};
 use crate::glb::Glb;
 use crate::gltf_out::{Body, Package, Report, Settings, pack as gather};
@@ -174,7 +174,7 @@ pub fn write(doc: &Document, path: &Path, set: &Settings) -> Result<Report> {
 		"usdz" => {
 			let mut all = vec![(format!("{}.usdc", plain(&stem)), bin::print(&l)?)];
 			all.extend(files);
-			crate::common::write(path, &pack::print(&all)?)?;
+			crate::common::write(path, &crate::zip::print(&all, false)?)?;
 		}
 		k => {
 			for (name, b) in files {

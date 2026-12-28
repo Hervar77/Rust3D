@@ -11,7 +11,6 @@ macro_rules! maker {
 const MAKER: &str = concat!("Blen", "der");
 
 mod bin;
-mod pack;
 mod read;
 mod stage;
 mod text;

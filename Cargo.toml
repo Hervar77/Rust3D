@@ -33,7 +33,8 @@ r3d-ui = { path = "crates/r3d-ui" }
 anyhow = "1"
 base64 = "0.23"
 bytemuck = { version = "1", features = ["derive", "extern_crate_alloc", "min_const_generics"] }
-eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "default_fonts", "persistence"] }
+# x11, wayland and the portal of rfd only do something on Linux
+eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "default_fonts", "persistence", "x11", "wayland"] }
 egui = { version = "0.38.1", features = ["serde"] }
 egui-wgpu = { version = "0.38.1", default-features = false }
 egui_dock = { version = "0.23", features = ["serde"] }
@@ -64,8 +65,9 @@ pollster = "0.4"
 # deterministic: the same bits on every machine and in every run
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism"] }
 rayon = "1.12"
-rfd = { version = "0.18", default-features = false }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 robust = "1.2"
+roxmltree = "0.21"
 rustc-hash = "2"
 schemars = "1"
 serde = { version = "1", features = ["derive", "rc"] }

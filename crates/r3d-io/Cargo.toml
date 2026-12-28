@@ -21,6 +21,7 @@ image.workspace = true
 log.workspace = true
 parking_lot.workspace = true
 rayon.workspace = true
+roxmltree.workspace = true
 rustc-hash.workspace = true
 schemars.workspace = true
 serde.workspace = true

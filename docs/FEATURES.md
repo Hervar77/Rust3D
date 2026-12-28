@@ -33,7 +33,7 @@ Signs: **yes** works and has tests; **simpler** works, with the limits named; **
 | Metaballs | yes | a modifier that melts the vertices of a mesh together, `object.add_metaball`; five shapes, negative ones, whole collections. Two objects only melt together when they are in one collection that the modifier names |
 | NURBS surfaces | no | those of imported files come as meshes |
 | UV | yes | seams, angle based and conformal unwrapping, smart project, packing, tiles; pinned islands are no obstacles while packing; the UV editor has no proportional editing |
-| Measuring | simpler | lengths and angles; no wall thickness |
+| Measuring | yes | lengths, angles and the thickness of walls: the thinnest place, how much of the surface is thinner than a limit, thin faces selected or shown in colour, and a ruler through the wall under the pointer |
 | Sculpting | yes | 27 brushes, masks, face sets, dynamic topology, multiresolution, cloth and pose brushes in simple form. Voxel remesh leaves small loose chips inside unless `smallest` is set |
 
 ## Shading and textures
@@ -129,6 +129,7 @@ Signs: **yes** works and has tests; **simpler** works, with the limits named; **
 | Format | Read | Write | Notes |
 |---|---|---|---|
 | glTF / GLB, FBX, USD, Alembic, OBJ, PLY, STL | yes | yes | see the limits that each import reports |
+| 3MF | yes | yes | in millimetres, with materials, colours per corner and pictures; the files of slicers with their part names, modifier and negative parts are read, their print settings are not. Checked with the library of the 3MF Consortium. No beam lattices, slices or encryption |
 | `.blend` (5.x and older; files packed with gzip, from before 3.0, have to be saved again first) | yes | no | objects, meshes, rigs, animation, drivers, materials, compositor graphs (4.x and 5.x), speakers, scene settings, lattices, hair, points, metaballs, drawings; NURBS surfaces come as meshes, modifiers of drawings stay behind; pictures in sRGB, linear Rec.709, ACEScg and non-colour, other colour spaces are read as sRGB and told in the notes |
 | OpenVDB | yes | yes | float, half, double and vector grids, zlib and blosc-lz4, numbered files; no point grids, no blosclz or snappy |
 | SVG, Lottie | yes | SVG | |

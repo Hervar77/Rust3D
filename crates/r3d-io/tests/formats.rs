@@ -135,6 +135,55 @@ fn plain_formats_keep_the_shape() {
 	}
 }
 #[test]
+fn prints_there_and_back() {
+	let mut s = session();
+	scene(&mut s);
+	// the same cube twice, once mirrored, and one with colours on its points
+	let cube = s.doc.add(r3d_geom::prim::cube(1.0));
+	for (n, x, sx) in [("One", 4.0, 1.0), ("Two", 6.0, 1.0), ("Three", 8.0, -1.0)] {
+		let mut o = Object::new(n, Some(cube.into()));
+		(o.location.x, o.scale.x, o.rotation_euler.z) = (x, sx, 0.3);
+		s.doc.spawn(o, None);
+	}
+	let mut m = r3d_geom::prim::cube(1.0);
+	m.set_attr(attr::COLOR, Domain::Vertex, AttrData::Vec4((0..8).map(|i| Vec4::new((i & 1) as f32, (i >> 1 & 1) as f32, 0.0, 1.0)).collect::<Vec<_>>().into()));
+	let m = s.doc.add(m);
+	let mut o = Object::new("Painted", Some(m.into()));
+	o.location.z = 5.0;
+	s.doc.spawn(o, None);
+	let p = file("a.3mf");
+	let r = s.run("file.export", json!({ "path": p })).unwrap();
+	assert_eq!((r["objects"].as_u64(), r["triangles"].as_u64()), (Some(5), Some(4 + 4 * 12)), "{r}");
+	assert!(r["size_mm"][0].as_f64().unwrap() > 7000.0, "a unit of the scene is a metre: {r}");
+	let notes = r["notes"].to_string();
+	assert!(notes.contains("Body") && !notes.contains("One") && !notes.contains("Three") && notes.contains("unit_scale"), "only what is open is told: {notes}");
+	let mut t = session();
+	let r = t.run("file.import", json!({ "path": p })).unwrap();
+	assert_eq!((r["count"].as_u64(), t.doc.meshes.len()), (Some(5), 4), "{r}");
+	for n in ["Body", "One", "Two", "Three", "Painted"] {
+		assert!(t.doc.find::<Object>(n).is_some(), "{n}: {:?}", t.doc.objects.iter().map(|o| o.1.name.clone()).collect::<Vec<_>>());
+		let (a, b) = (points(&s, n, 1.0), points(&t, n, 1.0));
+		assert_eq!(a.len(), b.len(), "{n}");
+		assert!(a.iter().zip(&b).all(|(a, b)| a.distance(*b) < 1e-4), "{n}: {a:?} {b:?}");
+	}
+	let d = &t.doc;
+	let mesh = |n: &str| d.meshes.get(d.objects.get(d.find::<Object>(n).unwrap()).unwrap().data_id().unwrap()).unwrap();
+	assert!(!r3d_geom::wall::faults(mesh("Three")).1, "a mirrored body is not inside out");
+	let l = look_of(d, d.find::<Material>("Brass").unwrap());
+	assert!((l.metallic - 1.0).abs() < 1e-5 && (l.roughness - 0.25).abs() < 1e-5 && (l.base.y - 0.6).abs() < 3e-3, "{l:?}");
+	// the picture with its place on the surface
+	let l = look_of(d, d.find::<Material>("Paper").unwrap());
+	let Pixels::U8(px) = &d.images.get(l.maps[0].image).unwrap().pixels else { panic!("pixels") };
+	assert_eq!(&px[..8], [0, 255, 40, 255, 16, 239, 40, 255]);
+	let (sin, cos) = 0.4f32.sin_cos();
+	let u = Vec2::new(0.75 * 2.0, 0.7 * 3.0);
+	let u = Vec2::new(cos * u.x - sin * u.y + 0.1, sin * u.x + cos * u.y + 0.2);
+	assert!(mesh("Body").uvs().unwrap().iter().any(|v| (*v - u).length() < 1e-5), "{u} {:?}", mesh("Body").uvs());
+	let c = &mesh("Painted").attrs[attr::COLOR];
+	assert_eq!(c.domain, Domain::Vertex);
+	assert!((0..8).all(|i| (c.data.get4(i) - Vec4::new((i & 1) as f32, (i >> 1 & 1) as f32, 0.0, 1.0)).length() < 1e-3));
+}
+#[test]
 fn odd_files_are_refused_with_a_reason() {
 	let mut s = session();
 	for (n, b, why) in [("x.glb", &b"glTF"[..], "early"), ("x.ply", b"ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nend_header\n0 0 0\n", "position"), ("x.obj", b"v 0 0 0\nf 1 2 3\n", "line 2"), ("x.foo", b"", ".foo")] {
