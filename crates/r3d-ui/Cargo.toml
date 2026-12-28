@@ -40,6 +40,9 @@ serde.workspace = true
 serde_json.workspace = true
 unicode-segmentation.workspace = true
 
+[target.'cfg(not(windows))'.dependencies]
+winit.workspace = true
+
 [dev-dependencies]
 png.workspace = true
 r3d-video.workspace = true

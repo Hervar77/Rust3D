@@ -13,6 +13,8 @@ pub mod keys;
 pub mod logo;
 pub mod menus;
 pub mod modal;
+#[cfg(not(windows))]
+mod numpad;
 pub mod pick;
 pub mod props;
 pub mod shown;
@@ -92,7 +94,7 @@ fn window(reg: Arc<Registry>, open: Option<PathBuf>) -> Result<()> {
 	let setup = egui_wgpu::WgpuSetupExisting { instance: gpu.instance.clone(), adapter: gpu.adapter.clone(), device: gpu.device.clone(), queue: gpu.queue.clone() };
 	let view = egui::ViewportBuilder::default().with_inner_size([1600.0, 950.0]).with_maximized(true).with_min_inner_size([760.0, 480.0]).with_decorations(false).with_title(r3d_core::APP_NAME).with_drag_and_drop(true).with_icon(app_icon());
 	let o = eframe::NativeOptions { viewport: view, renderer: eframe::Renderer::Wgpu, wgpu_options: egui_wgpu::WgpuConfiguration { wgpu_setup: egui_wgpu::WgpuSetup::Existing(setup), ..Default::default() }, persist_window: true, ..Default::default() };
-	eframe::run_native(r3d_core::APP_NAME, o, Box::new(move |c| {
+	let make: eframe::AppCreator<'_> = Box::new(move |c| {
 			let get = |s: &dyn eframe::Storage| (eframe::get_value(s, PREFS), eframe::get_value(s, SPACES));
 			let (prefs, spaces) = c.storage.map(get).unwrap_or_default();
 			let state = c.wgpu_render_state.clone().context("no graphics device in the window")?;
@@ -103,7 +105,12 @@ fn window(reg: Arc<Registry>, open: Option<PathBuf>) -> Result<()> {
 				c.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(true));
 			}
 			Ok(Box::new(app))
-		})).map_err(|e| anyhow::anyhow!("{e}")).context("window")
+		});
+	#[cfg(windows)]
+	let end = eframe::run_native(r3d_core::APP_NAME, o, make).map_err(|e| anyhow::anyhow!("{e}"));
+	#[cfg(not(windows))]
+	let end = numpad::run(r3d_core::APP_NAME, o, make);
+	end.context("window")
 }
 fn app_icon() -> egui::IconData {
 	let n = 256;
