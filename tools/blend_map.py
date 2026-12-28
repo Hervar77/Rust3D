@@ -319,8 +319,9 @@ for host in (ob, curve):
             m = None
         if m:
             P(t, m, "OB:%s/modifiers.?" % host.name)
+# those of a bone know more spaces than those of an object
 for t in [e.identifier for e in bpy.types.Constraint.bl_rna.properties["type"].enum_items]:
-    for host in (ob, arm.pose.bones[1]):
+    for host in (arm.pose.bones[1], ob):
         try:
             c = host.constraints.new(t)
         except (RuntimeError, TypeError):
@@ -448,6 +449,8 @@ inner("UnitSettings", sc.unit_settings, sc, "Scene")
 inner("ImageFormatSettings", sc.render.image_settings, sc, "Scene")
 inner("SceneEEVEE", sc.eevee, sc, "Scene")
 inner("DriverTarget", v.targets[0], v, "DriverVar")
+# two bits together: transform space is one of them alone
+res["DriverTarget"]["props"]["transform_space"][3:] = [12]
 # kinds of objects and parents: enums that cannot be set freely
 kinds = {o.type.lower(): o for o in bpy.data.objects}
 for t, make in {"meta": bpy.data.metaballs, "curves": bpy.data.hair_curves, "pointcloud": bpy.data.pointclouds, "volume": bpy.data.volumes, "speaker": bpy.data.speakers, "greasepencil": bpy.data.grease_pencils, "light_probe": bpy.data.lightprobes}.items():

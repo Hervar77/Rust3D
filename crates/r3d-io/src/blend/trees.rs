@@ -35,7 +35,7 @@ impl Lost {
 
 /// Lists of sockets a node was given: their node, our setting, where they are, what stands in front of the number in the
 /// name of a socket. `i` and `o` are for one side only, `x` for the outputs of the other end of a zone.
-const LISTS: &[(&str, &str, &str, &str, char)] = &[
+pub(super) const LISTS: &[(&str, &str, &str, &str, char)] = &[
 	("GeometryNodeCaptureAttribute", "items", "capture_items", "Value", 'i'),
 	("GeometryNodeCaptureAttribute", "", "capture_items", "Attribute", 'o'),
 	("GeometryNodeMenuSwitch", "items", "enum_definition.items_array", "Item", 'b'),
@@ -54,9 +54,11 @@ const LISTS: &[(&str, &str, &str, &str, char)] = &[
 	("NodeEvaluateClosure", "outputs", "output_items.items", "Item", 'o'),
 	("NodeCombineBundle", "items", "items", "Item", 'i'),
 	("NodeSeparateBundle", "items", "items", "Item", 'o'),
-	("GeometryNodeFieldToList", "items", "items", "Item", 'b'),
-	("GeometryNodeClosureToList", "items", "items", "Item", 'o'),
-	("GeometryNodeFieldToGrid", "items", "items", "Item", 'b'),
+	("GeometryNodeFieldToList", "items", "items", "Field", 'i'),
+	("GeometryNodeFieldToList", "", "items", "List", 'o'),
+	("GeometryNodeClosureToList", "items", "items", "List", 'o'),
+	("GeometryNodeFieldToGrid", "items", "items", "Field", 'i'),
+	("GeometryNodeFieldToGrid", "", "items", "Grid", 'o'),
 	("ShaderNodeRaycast", "items", "sample_attribute_items", "Attribute", 'o'),
 ];
 /// Sockets in or out by what they are called in the file.
@@ -72,10 +74,10 @@ pub(super) struct Half<'a> {
 	/// inputs that are settings here
 	taken: FxHashSet<u64>,
 }
-const OFF: i64 = 8;
-const HIDDEN: i64 = 2;
+pub(super) const OFF: i64 = 8;
+pub(super) const HIDDEN: i64 = 2;
 /// the socket shows no value: what comes in by itself is not a number
-const NO_VALUE: i64 = 128;
+pub(super) const NO_VALUE: i64 = 128;
 
 /// ShaderNodeTexImage -> tex_image, FunctionNodeSeparateXYZ -> separate_xyz
 pub fn snake(id: &str) -> String {
@@ -109,7 +111,10 @@ fn plain(s: &str) -> String {
 }
 /// Rule for a node and what it is here.
 fn kind_of(n: &At, id: &str, kind: TreeKind) -> (Option<&'static Rule>, String) {
-	let word = rna::word(n, id, "data_type");
+	kind_as(id, &rna::word(n, id, "data_type"), kind)
+}
+/// `word` is that of its data type.
+pub(super) fn kind_as(id: &str, word: &str, kind: TreeKind) -> (Option<&'static Rule>, String) {
 	let rule = rules().get(&format!("{id}/{word}")).or_else(|| rules().get(id));
 	let here = |s: &str| defs::def(DefKind::Node, s).is_none_or(|d| d.trees.is_empty() || d.trees.contains(&kind));
 	if let Some(r) = rule {
@@ -130,7 +135,7 @@ fn kind_by(number: i64, table: (&str, &str)) -> Option<SocketKind> {
 	let w = rna::table().get(table.0)?.props.get(table.1)?[2].as_object()?.iter().find(|(_, v)| v.as_i64() == Some(number))?.0.as_str();
 	kind_word(w)
 }
-fn kind_word(w: &str) -> Option<SocketKind> {
+pub(super) fn kind_word(w: &str) -> Option<SocketKind> {
 	Some(match w {
 		"value" => SocketKind::Float,
 		"boolean" => SocketKind::Bool,
@@ -383,7 +388,7 @@ impl<'a> Import<'a> {
 					Some(k) => self.faces.get(&(k, side)).and_then(|f| f.get(ident)).cloned(),
 					None => h.names.get(&(out, ident.to_string())).cloned().or_else(|| h.rule.and_then(|r| if out { r.outputs.get(ident) } else { r.inputs.get(ident) }).cloned()),
 				};
-				pair(l, o, known, old)
+				pair(&l.iter().map(Face::of).collect::<Vec<_>>(), o, known, old)
 			});
 			let mut node = n.clone();
 			for (i, (s, k)) in h.inputs.iter().zip(&pi).enumerate() {
@@ -642,6 +647,9 @@ impl<'a> Import<'a> {
 				}
 				continue;
 			}
+			if h.rule.is_some_and(|r| r.fix.iter().any(|f| f.0 == p.name)) {
+				continue;
+			}
 			let theirs = h.rule.and_then(|r| r.set.get(&p.name)).unwrap_or(&p.name);
 			let q = table.get_key_value(theirs).or_else(|| {
 				// "dimensions" is called noise_dimensions, voronoi_dimensions ... there
@@ -845,7 +853,7 @@ impl<'a> Import<'a> {
 }
 
 /// What their path tracer puts into an unlinked socket of a shader node where we do something else (measured, node by node).
-fn habit(kind: &str, socket: &str) -> Option<Value> {
+pub(super) fn habit(kind: &str, socket: &str) -> Option<Value> {
 	Some(match (kind, socket) {
 		(_, "Tangent") if kind != "bsdf_hair_principled" => Value::Str("radial".into()),
 		("tex_white_noise", "Vector") => Value::Vec3(Vec3::ZERO),
@@ -880,23 +888,34 @@ fn missing<'a>(h: &mut Half<'a>, label: &str) -> Node {
 	h.rule = None;
 	n
 }
+/// What a socket of the file is called and whether it is there at all.
+pub(super) struct Face {
+	pub ident: String,
+	pub name: String,
+	pub idname: String,
+	pub off: bool,
+}
+impl Face {
+	fn of(s: &At) -> Face {
+		Face { ident: s.str("identifier"), name: s.str("name"), idname: s.str("idname"), off: s.i("flag") & OFF != 0 }
+	}
+}
 /// Which of our sockets is which of theirs: what is known first, then by name. In old files the rest goes by order.
-fn pair(theirs: &[At], ours: &[SocketDef], known: impl Fn(&str) -> Option<String>, old: bool) -> Vec<Option<usize>> {
+pub(super) fn pair(theirs: &[Face], ours: &[SocketDef], known: impl Fn(&str) -> Option<String>, old: bool) -> Vec<Option<usize>> {
 	let mut used = vec![false; ours.len()];
-	let off = |s: &At| s.i("flag") & OFF != 0;
 	let mut out: Vec<Option<usize>> = vec![None; theirs.len()];
-	for (i, s) in theirs.iter().enumerate().filter(|(_, s)| !off(s)) {
-		if let Some(k) = known(&s.str("identifier")).and_then(|n| ours.iter().position(|o| o.name == n)) {
+	for (i, s) in theirs.iter().enumerate().filter(|(_, s)| !s.off) {
+		if let Some(k) = known(&s.ident).and_then(|n| ours.iter().position(|o| o.name == n)) {
 			used[k] = true;
 			out[i] = Some(k);
 		}
 	}
 	for pass in 0..2 {
 		for (i, s) in theirs.iter().enumerate() {
-			if off(s) || out[i].is_some() {
+			if s.off || out[i].is_some() {
 				continue;
 			}
-			let n = plain(&s.str(if pass == 0 { "name" } else { "identifier" }));
+			let n = plain(if pass == 0 { &s.name } else { &s.ident });
 			if let Some(k) = ours.iter().enumerate().position(|(k, o)| !used[k] && plain(&o.name) == n) {
 				used[k] = true;
 				out[i] = Some(k);
@@ -905,10 +924,10 @@ fn pair(theirs: &[At], ours: &[SocketDef], known: impl Fn(&str) -> Option<String
 	}
 	if old {
 		for (i, s) in theirs.iter().enumerate() {
-			if off(s) || out[i].is_some() || s.str("idname") == "NodeSocketVirtual" {
+			if s.off || out[i].is_some() || s.idname == "NodeSocketVirtual" {
 				continue;
 			}
-			let kind = kind_named(&s.str("idname"));
+			let kind = kind_named(&s.idname);
 			if let Some(k) = (0..ours.len()).find(|k| !used[*k] && ours[*k].kind == kind) {
 				used[k] = true;
 				out[i] = Some(k);

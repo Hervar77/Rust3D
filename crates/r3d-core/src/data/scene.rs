@@ -16,6 +16,8 @@ pub struct Collection {
 	pub hide_select: bool,
 	#[prop(desc = "Colour tag in the outliner, 0 = none")]
 	pub color_tag: i32,
+	#[prop(unit = "length", desc = "The point of the collection that lies where an object shows it")]
+	pub instance_offset: Vec3,
 	pub props: PropMap,
 }
 datablock!(Collection, Collection, collections);

@@ -590,6 +590,7 @@ fn value(doc: &Document, r: &Read, live: Option<&dyn Transforms>) -> f64 {
 					None => o.basis(),
 				}),
 				"local" => live().local(w.0, w.1.as_deref()),
+				"own_axes" => live().local(w.0, w.1.as_deref()).map(|m| Mat4::from_mat3(r3d_core::decompose(m).1).inverse() * m),
 				_ => Some(world(w)),
 			};
 			channel(m.unwrap_or(Mat4::IDENTITY), c)

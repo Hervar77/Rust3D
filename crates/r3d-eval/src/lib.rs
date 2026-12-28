@@ -463,6 +463,7 @@ impl Evaluator {
 			return;
 		}
 		let (mut seen, mut count) = (FxHashSet::default(), 0);
+		let at = at * Mat4::from_translation(-doc.collections.get(c).map_or(Vec3::ZERO, |c| c.instance_offset));
 		for k in doc.collection_tree(c) {
 			for &id in &doc.collections.get(k).unwrap().objects {
 				let Some(obj) = doc.objects.get(id).filter(|_| id != by && seen.insert(id)) else { continue };

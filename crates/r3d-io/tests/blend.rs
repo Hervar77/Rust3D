@@ -1,11 +1,25 @@
-//! .blend files against what the reference makes of them. The files come from tools/blend_motion_test.py.
+//! .blend files against what the reference makes of them. The files come from tools/blend_motion_test.py and tools/blend_spaces_test.py.
 use glam::Mat4;
 use r3d_core::{Document, Registry, Session};
 use r3d_eval::{Evaluator, World};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-fn open(name: &str) -> (Session, Vec<String>) {
+/// The file `name`; `again`: what is left of it after it was written and read once more.
+fn open(name: &str, again: bool) -> (Session, Vec<String>) {
+	let (mut s, notes) = read(&data(name));
+	if !again {
+		return (s, notes);
+	}
+	let p = std::env::temp_dir().join(format!("r3d-again-{}-{name}", std::process::id()));
+	let v = s.run("file.export", json!({ "path": p })).unwrap();
+	let (s, more) = read(&p.to_string_lossy());
+	if std::env::var("R3D_KEEP").is_err() {
+		std::fs::remove_file(&p).unwrap();
+	}
+	(s, [notes, v["notes"].as_array().unwrap().iter().map(|n| n.as_str().unwrap().to_string()).collect(), more].concat())
+}
+fn read(path: &str) -> (Session, Vec<String>) {
 	r3d_nodes::init();
 	r3d_geom::init();
 	r3d_rig::init();
@@ -15,7 +29,7 @@ fn open(name: &str) -> (Session, Vec<String>) {
 	let mut s = Session::new(Arc::new(r));
 	let all: Vec<_> = s.doc.objects.ids();
 	all.into_iter().for_each(|o| s.doc.objects.remove(o).map(|_| ()).unwrap_or(()));
-	let v = s.run("file.import", json!({ "path": data(name) })).unwrap();
+	let v = s.run("file.import", json!({ "path": path })).unwrap();
 	let notes = v["notes"].as_array().unwrap().iter().map(|n| n.as_str().unwrap().to_string()).collect();
 	(s, notes)
 }
@@ -32,7 +46,14 @@ fn far(a: &Mat4, b: &Mat4) -> f32 {
 
 #[test]
 fn everything_moves_as_in_the_reference() {
-	let (s, notes) = open("motion.blend");
+	moves(false);
+}
+#[test]
+fn everything_still_moves_when_it_was_written_again() {
+	moves(true);
+}
+fn moves(again: bool) {
+	let (s, notes) = open("motion.blend", again);
 	let want: Value = serde_json::from_str(&std::fs::read_to_string(data("motion.json")).unwrap()).unwrap();
 	let ev = Evaluator::new();
 	let mut bad: Vec<String> = Vec::new();
@@ -92,14 +113,33 @@ fn everything_moves_as_in_the_reference() {
 	assert_eq!(s.doc.name_of(s.doc.cameras.iter().next().unwrap().1.dof.object.into()), Some("A"));
 }
 
+/// A constraint of a bone in every pair of spaces, in a rig that is not in the middle of the world (tools/blend_spaces_test.py).
+#[test]
+fn constraints_know_the_spaces_of_bones() {
+	let want: serde_json::Map<String, Value> = serde_json::from_str(&std::fs::read_to_string(data("spaces.json")).unwrap()).unwrap();
+	for again in [false, true] {
+		let (s, notes) = open("spaces.blend", again);
+		assert!(notes.is_empty(), "{notes:?}");
+		let world = World::new(&s.doc);
+		let o = s.doc.find::<r3d_core::Object>("Rig").unwrap();
+		let (pose, rig) = (&world.poses[&o], world.matrix(o));
+		let bad: Vec<String> = want.iter().map(|(b, w)| (b, w, far(&(rig * *pose.get(b).unwrap()), &matrix(&w[1])))).filter(|x| x.2 > 1e-3).map(|(b, w, d)| format!("{b} {} off by {d:.4}", w[0])).collect();
+		assert!(bad.is_empty(), "again {again}: {} of {}\n{}", bad.len(), want.len(), bad.join("\n"));
+	}
+}
+
 #[test]
 fn a_speaker_keeps_its_settings() {
-	let (s, notes) = open("speaker.blend");
+	speaker(false);
+	speaker(true);
+}
+fn speaker(again: bool) {
+	let (s, notes) = open("speaker.blend", again);
 	assert!(notes.is_empty(), "{notes:?}");
 	let o = s.doc.objects.find("Bell").unwrap();
 	let x = s.doc.sounds.get(s.doc.objects.get(o).unwrap().data_id().unwrap()).unwrap();
 	assert!(x.mute && x.path.ends_with("tone.wav") && x.starts == [7.0], "{x:?}");
-	let got = [x.pitch, x.distance, x.max_distance, x.falloff, x.cone_inner, x.cone_outer, x.cone_volume];
+	let got = [x.pitch, x.distance, x.max_distance, x.falloff, x.cone_inner.to_degrees(), x.cone_outer.to_degrees(), x.cone_volume];
 	assert!(got.iter().zip([1.5, 2.5, 40.0, 0.8, 1.0, 2.0, 0.25]).all(|(a, b)| (a - b).abs() < 1e-5), "{got:?}");
 	for (t, v) in [(1.0, 0.7), (11.0, 0.2)] {
 		let d = Evaluator::new().at(&s.doc, t);

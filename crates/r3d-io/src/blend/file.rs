@@ -4,52 +4,54 @@ use rustc_hash::FxHashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-struct Field {
-	name: String,
-	ty: u16,
-	pointer: bool,
-	offset: usize,
+pub(super) struct Field {
+	pub name: String,
+	pub ty: u16,
+	pub pointer: bool,
+	/// leads to a list of pointers
+	pub deep: bool,
+	pub offset: usize,
 	/// size of one element
-	size: usize,
-	count: usize,
+	pub size: usize,
+	pub count: usize,
 }
-struct Struct {
-	ty: u16,
-	fields: Vec<Field>,
+pub(super) struct Struct {
+	pub ty: u16,
+	pub fields: Vec<Field>,
 	names: FxHashMap<String, usize>,
 }
-struct Block {
-	code: [u8; 4],
+pub(super) struct Block {
+	pub code: [u8; 4],
 	/// address in the memory of the program that wrote the file; pointers name things by it
-	old: u64,
-	st: u32,
-	count: usize,
-	start: usize,
-	len: usize,
+	pub old: u64,
+	pub st: u32,
+	pub count: usize,
+	pub start: usize,
+	pub len: usize,
 	/// number of the datablock this belongs to
-	part: u32,
+	pub part: u32,
 }
 /// What one file holds.
-struct Part {
-	data: Vec<u8>,
+pub(super) struct Part {
+	pub data: Vec<u8>,
 	version: u32,
 	dir: PathBuf,
-	blocks: Vec<Block>,
+	pub blocks: Vec<Block>,
 	/// datablocks by address
 	ids: FxHashMap<u64, u32>,
 	/// what belongs to a datablock: the same address may be used again in another one
 	at: FxHashMap<(u32, u64), u32>,
-	types: Vec<String>,
-	sizes: Vec<usize>,
-	structs: Vec<Struct>,
-	by_type: FxHashMap<u16, usize>,
+	pub types: Vec<String>,
+	pub sizes: Vec<usize>,
+	pub structs: Vec<Struct>,
+	pub by_type: FxHashMap<u16, usize>,
 	wide: bool,
 	/// blocks that only name something in another file -> file and block there
 	links: FxHashMap<u32, (u32, u32)>,
 }
 /// A file with all files it takes something from. A pointer to a linked datablock leads straight into the other file.
 pub struct File {
-	parts: Vec<Part>,
+	pub(super) parts: Vec<Part>,
 	/// what the file is called, without the ending
 	pub stem: String,
 	/// files that are missing
@@ -63,7 +65,7 @@ pub struct Leaf<'a> {
 	pub offset: usize,
 	pub count: usize,
 	pub size: usize,
-	st: Option<usize>,
+	pub(super) st: Option<usize>,
 }
 /// A struct in the file.
 #[derive(Clone, Copy)]
@@ -71,7 +73,7 @@ pub struct At<'a> {
 	f: &'a File,
 	/// number of the file
 	n: u32,
-	st: usize,
+	pub(super) st: usize,
 	pub o: usize,
 	part: u32,
 }
@@ -143,6 +145,10 @@ impl File {
 		f.notes = l;
 		Ok(f)
 	}
+	/// A file that is in memory already and takes nothing from others.
+	pub fn of(b: &[u8]) -> Result<File> {
+		Ok(File { parts: vec![Part::parse(open(b.to_vec())?, PathBuf::new())?], stem: String::new(), notes: vec![] })
+	}
 	/// First struct of a block.
 	fn first(&self, n: u32, b: &Block) -> Option<At<'_>> {
 		let (p, st) = (&self.parts[n as usize], b.st as usize);
@@ -178,6 +184,9 @@ impl File {
 impl Part {
 	fn open(path: &Path) -> Result<Part> {
 		let data = open(std::fs::read(path).with_context(|| path.display().to_string())?)?;
+		Part::parse(data, path.parent().map(Path::to_path_buf).unwrap_or_default())
+	}
+	fn parse(data: Vec<u8>, dir: PathBuf) -> Result<Part> {
 		ensure!(data.starts_with(b"BLEND") && data.len() > 17, "this is not a .blend file");
 		// seven letters, then "-v405" or "17-01v0502"
 		let newer = data[7].is_ascii_digit();
@@ -215,7 +224,6 @@ impl Part {
 			p = start + len;
 		}
 		let (o, len) = dna.context("the file does not describe its data")?;
-		let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
 		let mut f = Part { data, version, dir, blocks, ids, at, types: vec![], sizes: vec![], structs: vec![], by_type: Default::default(), wide, links: Default::default() };
 		f.read_dna(o, len)?;
 		Ok(f)
@@ -267,7 +275,7 @@ impl Part {
 				let size = if pointer { ptr } else { *sizes.get(t as usize).context("the description of the data is damaged")? };
 				let name = full.trim_start_matches(['*', '(']).split(['[', ')']).next().unwrap_or("").to_string();
 				s.names.insert(name.clone(), s.fields.len());
-				s.fields.push(Field { name, ty: t, pointer, offset: at, size, count });
+				s.fields.push(Field { name, ty: t, pointer, deep: full.starts_with("**"), offset: at, size, count });
 				at += size * count;
 			}
 			structs.push(s);
@@ -276,8 +284,32 @@ impl Part {
 		(self.types, self.sizes, self.structs) = (types, sizes, structs);
 		Ok(())
 	}
+	/// `a.b[2].c` inside of a struct. Its place counts from the beginning of the struct.
+	pub(super) fn leaf(&self, mut st: usize, path: &str) -> Option<Leaf<'_>> {
+		let mut o = 0;
+		let mut parts = path.split('.').peekable();
+		loop {
+			let p = parts.next()?;
+			let (n, i) = match p.split_once('[') {
+				Some((n, i)) => (n, i.trim_end_matches(']').parse::<usize>().ok()?),
+				None => (p, 0),
+			};
+			let s = &self.structs[st];
+			let f = &s.fields[*s.names.get(n)?];
+			if i >= f.count.max(1) {
+				return None;
+			}
+			debug_assert_eq!(f.name, n);
+			o += f.offset + i * f.size;
+			let inner = if f.pointer { None } else { self.by_type.get(&f.ty).copied() };
+			if parts.peek().is_none() {
+				return Some(Leaf { ty: &self.types[f.ty as usize], pointer: f.pointer, offset: o, count: f.count - i, size: f.size, st: inner });
+			}
+			st = inner?;
+		}
+	}
 	/// What a pointer inside of a datablock means.
-	fn near(&self, part: u32, address: u64) -> Option<u32> {
+	pub(super) fn near(&self, part: u32, address: u64) -> Option<u32> {
 		if address == 0 {
 			return None;
 		}
@@ -319,27 +351,9 @@ impl<'a> At<'a> {
 		if let Some((p, rest)) = path.split_once('>') {
 			return self.ptr(p)?.leaf(rest);
 		}
-		let (mut st, mut o) = (self.st, self.o);
-		let mut parts = path.split('.').peekable();
-		loop {
-			let p = parts.next()?;
-			let (n, i) = match p.split_once('[') {
-				Some((n, i)) => (n, i.trim_end_matches(']').parse::<usize>().ok()?),
-				None => (p, 0),
-			};
-			let s = &self.p().structs[st];
-			let f = &s.fields[*s.names.get(n)?];
-			if i >= f.count.max(1) {
-				return None;
-			}
-			debug_assert_eq!(f.name, n);
-			o += f.offset + i * f.size;
-			let inner = if f.pointer { None } else { self.p().by_type.get(&f.ty).copied() };
-			if parts.peek().is_none() {
-				return (o + f.size <= self.p().data.len()).then_some(Leaf { ty: &self.p().types[f.ty as usize], pointer: f.pointer, offset: o, count: f.count - i, size: f.size, st: inner });
-			}
-			st = inner?;
-		}
+		let l = self.p().leaf(self.st, path)?;
+		let offset = self.o + l.offset;
+		(offset + l.size <= self.p().data.len()).then_some(Leaf { offset, ..l })
 	}
 	pub fn has(&self, path: &str) -> bool {
 		self.leaf(path).is_some()
@@ -406,6 +420,10 @@ impl<'a> At<'a> {
 	}
 	fn pointer(&self, path: &str) -> Option<Leaf<'a>> {
 		self.leaf(path).filter(|l| l.pointer)
+	}
+	/// The block this begins.
+	pub(super) fn block(&self) -> usize {
+		self.p().blocks.partition_point(|b| b.start <= self.o).saturating_sub(1)
 	}
 	/// A name for what a pointer leads to: a key to find the same thing again.
 	pub fn key(&self, path: &str) -> u64 {

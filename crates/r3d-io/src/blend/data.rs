@@ -52,6 +52,15 @@ pub fn values(new: bool, kind: i64, b: &[u8], n: usize) -> Option<AttrData> {
 	};
 	(d.len() == n).then_some(d)
 }
+/// There the tallest box of all letters is as high as the size, here the em square.
+pub fn letters(f: Option<&Font>) -> f32 {
+	f.and_then(|f| {
+		let f = ttf_parser::Face::parse(&f.data, 0).ok()?;
+		let b = f.global_bounding_box();
+		Some(f.units_per_em() as f32 / (b.y_max as f32 - b.y_min as f32)).filter(|k| *k > 0.0 && k.is_finite())
+	})
+	.unwrap_or(0.9374)
+}
 /// Length of a bone of an armature in the file.
 pub fn bone_length(arm: &At, name: &str) -> f32 {
 	let mut todo = arm.list("bonebase");
@@ -359,12 +368,7 @@ impl<'a> Import<'a> {
 				font = self.font(&f);
 			}
 			c.flat = true;
-			// there the tallest box of all letters is as high as the size, here the em square
-			let k = self.doc.fonts.get(font).and_then(|f| {
-				let f = ttf_parser::Face::parse(&f.data, 0).ok()?;
-				let b = f.global_bounding_box();
-				Some(f.units_per_em() as f32 / (b.y_max as f32 - b.y_min as f32)).filter(|k| *k > 0.0 && k.is_finite())
-			}).unwrap_or(0.9374);
+			let k = letters(self.doc.fonts.get(font));
 			let mut lost = Vec::new();
 			let y = rna::word(a, ty, "align_y");
 			if !y.is_empty() && y != "top_baseline" {
@@ -408,8 +412,8 @@ impl<'a> Import<'a> {
 			distance: a.f("distance_reference") * s,
 			max_distance: a.f("distance_max") * s,
 			falloff: a.f("attenuation"),
-			cone_inner: a.f("cone_angle_inner"),
-			cone_outer: a.f("cone_angle_outer"),
+			cone_inner: a.f("cone_angle_inner").to_radians(),
+			cone_outer: a.f("cone_angle_outer").to_radians(),
 			cone_volume: a.f("cone_volume_outer"),
 			display_size: s,
 			..Default::default()

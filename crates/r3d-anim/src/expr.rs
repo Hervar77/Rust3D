@@ -49,6 +49,10 @@ impl Expr {
 	pub fn names(&self) -> &[String] {
 		&self.names
 	}
+	/// The expression as text. `call` may write a function in another way; what it makes stands for itself, without brackets round it.
+	pub fn write(&self, call: &dyn Fn(&str, &[String]) -> Option<String>) -> String {
+		say(&self.root, 0, &self.names, call)
+	}
 	pub fn eval(&self, vals: &[f64]) -> f64 {
 		go(&self.root, vals)
 	}
@@ -60,6 +64,42 @@ pub fn eval(src: &str, vars: &dyn Fn(&str) -> Option<f64>) -> Result<f64> {
 	Ok(e.eval(&v))
 }
 
+/// `level`: how tightly what stands around it binds.
+fn say(n: &N, level: u8, names: &[String], call: &dyn Fn(&str, &[String]) -> Option<String>) -> String {
+	let s = |n: &N, l: u8| say(n, l, names, call);
+	let (own, text) = match n {
+		N::Num(x) => (9, format!("{x}")),
+		N::Var(i) => (9, names[*i as usize].clone()),
+		N::If(a, c, e) => (0, format!("{} if {} else {}", s(a, 1), s(c, 1), s(e, 0))),
+		N::Not(a) => (3, format!("not {}", s(a, 3))),
+		N::Neg(a) => (7, format!("-{}", s(a, 7))),
+		N::Bin(op, a, b) => {
+			let (own, sign, left, right) = match op {
+				Op::Or => (1, "or", 1, 2),
+				Op::And => (2, "and", 2, 3),
+				Op::Lt => (4, "<", 5, 5),
+				Op::Gt => (4, ">", 5, 5),
+				Op::Le => (4, "<=", 5, 5),
+				Op::Ge => (4, ">=", 5, 5),
+				Op::Eq => (4, "==", 5, 5),
+				Op::Ne => (4, "!=", 5, 5),
+				Op::Add => (5, "+", 5, 6),
+				Op::Sub => (5, "-", 5, 6),
+				Op::Mul => (6, "*", 6, 7),
+				Op::Div => (6, "/", 6, 7),
+				Op::Floor => (6, "//", 6, 7),
+				Op::Rem => (6, "%", 6, 7),
+				Op::Pow => (8, "**", 9, 7),
+			};
+			(own, format!("{} {sign} {}", s(a, left), s(b, right)))
+		}
+		N::Call(f, a) => match call(f.name, &a.iter().map(|x| s(x, 9)).collect::<Vec<_>>()) {
+			Some(t) => (9, t),
+			None => (9, format!("{}({})", f.name, a.iter().map(|x| s(x, 0)).collect::<Vec<_>>().join(", "))),
+		},
+	};
+	if own < level { format!("({text})") } else { text }
+}
 fn go(n: &N, v: &[f64]) -> f64 {
 	let b = |x: bool| x as i32 as f64;
 	match n {
@@ -413,6 +453,8 @@ mod tests {
 			("1 if 0 else 2 if 0 else 3", 3.0),
 		] {
 			assert!((eval(s, &v).unwrap() - want).abs() < 1e-12, "{s}");
+			let again = Expr::parse(s).unwrap().write(&|_, _| None);
+			assert!((eval(&again, &v).unwrap() - want).abs() < 1e-12, "{s} as {again}");
 		}
 		for s in ["a +", "(a", "foo(1)", "c", "a b", "__import__('os')", "", "1;2", "sin()", "sin(1, 2)", "a = 2", "* 2", "1 if a", ")"] {
 			assert!(eval(s, &v).is_err(), "{s}");

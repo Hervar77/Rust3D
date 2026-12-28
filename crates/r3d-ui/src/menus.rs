@@ -374,7 +374,7 @@ pub fn file_params(cx: &Cx, c: &Command) -> Option<Option<Json>> {
 		"file.import" => &[("3D", &["blend", "glb", "gltf", "vrm", "fbx", "usd", "usda", "usdc", "usdz", "abc", "obj", "stl", "3mf", "ply", "r3d"]), ("*", &["*"])],
 		id if id.contains("svg") => &[("SVG", &["svg"])],
 		"file.export_game" => &[("GLB (Godot, web)", &["glb"]), ("FBX (Unity, Unreal)", &["fbx"]), ("glTF", &["gltf"])],
-		id if id.contains("export") => &[("GLB", &["glb"]), ("glTF", &["gltf"]), ("OBJ", &["obj"]), ("FBX", &["fbx"]), ("STL", &["stl"]), ("3MF", &["3mf"]), ("PLY", &["ply"]), ("USD", &["usdc"]), ("USD text", &["usda"]), ("USDZ", &["usdz"]), ("Alembic", &["abc"])],
+		id if id.contains("export") => &[("GLB", &["glb"]), ("glTF", &["gltf"]), ("OBJ", &["obj"]), ("FBX", &["fbx"]), ("BLEND", &["blend"]), ("STL", &["stl"]), ("3MF", &["3mf"]), ("PLY", &["ply"]), ("USD", &["usdc"]), ("USD text", &["usda"]), ("USDZ", &["usdz"]), ("Alembic", &["abc"])],
 		_ => &[("*", &["*"])],
 	};
 	for (n, e) in list {

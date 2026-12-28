@@ -2,7 +2,12 @@
 #   $REFERENCE -b --factory-startup -P tools/blend_looks.py -- FOLDER [name ...]
 # then R3D_BLEND=FOLDER cargo test -p r3d-io --test blend_nodes -- --ignored render_folder
 # and  $REFERENCE -b --factory-startup -P tools/blend_looks.py -- FOLDER compare
+#
+# The same for files that are written here: after the first line
+#   R3D_BLEND=FOLDER cargo test -p r3d-io --test blend_nodes -- --ignored write_files     puts them into FOLDER/again
+#   $REFERENCE -b --factory-startup -P tools/blend_looks.py -- FOLDER again [name ...]    makes their pictures and compares
 import bpy, math, os, sys
+import numpy as np
 from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -480,12 +485,28 @@ def labels(t, ob, sc):
     end(t, t.n("ShaderNodeEmission", None, x))
 
 
-def compare():
+def again():
+    """a picture of what was written here"""
+    for name in LOOKS:
+        if only[1:] and name not in only or not os.path.exists(f"{DIR}/again/{name}.blend"):
+            continue
+        bpy.ops.wm.open_mainfile(filepath=f"{DIR}/again/{name}.blend")
+        sc = bpy.context.scene
+        r = sc.render
+        # what has no place in our scenes
+        r.threads_mode, r.threads, r.filepath, sc.cycles.volume_biased = "FIXED", 4, f"{DIR}/again/{name}.exr", True
+        r.image_settings.file_format, r.image_settings.color_depth = "OPEN_EXR", "32"
+        bpy.ops.render.render(write_still=True)
+        i = bpy.data.images.load(r.filepath)
+        i.colorspace_settings.name = "Non-Color"
+        np.array(i.pixels[:], np.float32).reshape(SIZE, SIZE, 4)[::-1, :, :3].tofile(f"{DIR}/again/{name}.f32")
+
+
+def compare(where):
     """both pictures side by side, their means and how far they are apart"""
-    import numpy as np
     rows, tiles = [], []
     for name in LOOKS:
-        a, b = f"{DIR}/{name}.exr", f"{DIR}/{name}.f32"
+        a, b = f"{DIR}/{name}.exr", f"{where}/{name}.f32"
         if not (os.path.exists(a) and os.path.exists(b)) or only[1:] and name not in only:
             continue
         i = bpy.data.images.load(a)
@@ -514,12 +535,15 @@ def compare():
     o = bpy.data.images.new("Grid", grid.shape[1], grid.shape[0])
     o.colorspace_settings.name = "Non-Color"
     o.pixels = np.concatenate([s, np.ones_like(s[..., :1])], 2)[::-1].ravel().tolist()
-    o.filepath_raw, o.file_format = f"{DIR}/compare.png", "PNG"
+    o.filepath_raw, o.file_format = f"{where}/compare.png", "PNG"
     o.save()
 
 
 if only[:1] == ["compare"]:
-    compare()
+    compare(DIR)
+elif only[:1] == ["again"]:
+    again()
+    compare(f"{DIR}/again")
 else:
     for name, f in LOOKS.items():
         if only and name not in only:

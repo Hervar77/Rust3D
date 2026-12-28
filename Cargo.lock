@@ -3563,6 +3563,7 @@ dependencies = [
  "image",
  "log",
  "parking_lot",
+ "r3d-2d",
  "r3d-anim",
  "r3d-comp",
  "r3d-core",

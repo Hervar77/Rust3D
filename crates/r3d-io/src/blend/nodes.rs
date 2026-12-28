@@ -2,7 +2,7 @@
 use super::file::At;
 use super::{Import, map, rna, trees, v3, v4};
 use crate::common::{self, Look};
-use r3d_core::{AlphaMode, ColorSpace, DisplacementMode, Id, IfaceSocket, Image, ImageSource, Material, NodeGroup, Pixels, TreeKind, Value, World, WorldKind};
+use r3d_core::{AlphaMode, ColorSpace, DisplacementMode, Id, IfaceSocket, Image, ImageSource, Material, MistFalloff, NodeGroup, Pixels, TreeKind, Value, World, WorldKind};
 use r3d_nodes::graph;
 use glam::Vec3;
 use rustc_hash::FxHashMap;
@@ -22,8 +22,10 @@ impl<'a> Import<'a> {
 		let path = a.file(&a.str("name"));
 		let shown = path.display().to_string();
 		let id = if source == "generated" {
-			let (w, h) = (a.i("gen_x").clamp(1, 16384) as i32, a.i("gen_y").clamp(1, 16384) as i32);
-			self.doc.images.add(Image { name: name.clone(), source: ImageSource::Generated, color_space: space, width: w, height: h, generated_color: v4(a, "gen_color"), ..Default::default() })
+			// newer files have a size for every tile
+			let t = a.list("tiles").first().copied().filter(|t| t.i("gen_x") > 0).unwrap_or(*a);
+			let (w, h) = (t.i("gen_x").clamp(1, 16384) as i32, t.i("gen_y").clamp(1, 16384) as i32);
+			self.doc.images.add(Image { name: name.clone(), source: ImageSource::Generated, color_space: space, width: w, height: h, generated_color: v4(&t, "gen_color"), ..Default::default() })
 		} else {
 			let bytes = packed.map(|p| p.raw("data").to_vec()).filter(|b| !b.is_empty()).or_else(|| {
 				// tiles: the first one stands for all
@@ -99,6 +101,10 @@ impl<'a> Import<'a> {
 		let id = self.doc.worlds.add(World { name: a.id(), ..Default::default() });
 		self.worlds.insert(k, id);
 		let mut w = World { name: self.doc.worlds.get(id).map(|w| w.name.clone()).unwrap_or_default(), kind: WorldKind::Color, color: v3(a, "horr"), strength: 1.0, light_group: a.ptr("lightgroup").map(|g| g.str("name")).unwrap_or_default(), ..Default::default() };
+		if a.has("mistdist") {
+			(w.mist_start, w.mist_depth, w.ao_distance) = (a.f("miststa") * self.scale, a.f("mistdist") * self.scale, a.f("aodist") * self.scale);
+			w.mist_falloff = match a.i("mistype") { 1 => MistFalloff::Linear, 2 => MistFalloff::InverseQuadratic, _ => MistFalloff::Quadratic };
+		}
 		if let Some(t) = a.ptr("nodetree").filter(|t| (a.i("use_nodes") != 0 || a.version() >= 500) && !t.list("nodes").is_empty()) {
 			w.nodes = self.tree(&t, TreeKind::Shader, id.into());
 			// one background, plain or with a picture round it, needs no shader of its own
