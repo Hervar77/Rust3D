@@ -1,5 +1,5 @@
 //! Menus, the command palette, dialogs and messages, all made from the command registry.
-use crate::cx::Cx;
+use crate::cx::{Cx, Then};
 use crate::i18n::{self, fold, tr, tr_in, trf};
 use crate::keys;
 use crate::theme::{self, DIM};
@@ -292,8 +292,8 @@ pub fn main(cx: &mut Cx, ui: &mut Ui, name: &str) {
 						let ago = t.elapsed().map_or(0, |d| d.as_secs() / 60);
 						let ago = if ago < 120 { trf("{} min", &[&ago]) } else { trf("{} h", &[&(ago / 60)]) };
 						let name = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-						if ui.add(egui::Button::new(name).shortcut_text(RichText::new(ago).color(DIM))).on_hover_text(p.display().to_string()).clicked() && (!cx.s.dirty() || cx.sure()) {
-							cx.run("file.recover", json!({ "path": p }));
+						if ui.add(egui::Button::new(name).shortcut_text(RichText::new(ago).color(DIM))).on_hover_text(p.display().to_string()).clicked() {
+							cx.leave = Some(Then::Run("file.recover", json!({ "path": p })));
 						}
 					}
 				});
@@ -337,8 +337,8 @@ pub fn window_looks(cx: &mut Cx, ui: &mut Ui) {
 pub fn recent(cx: &mut Cx, ui: &mut Ui) {
 	for p in cx.prefs.recent.clone() {
 		let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-		if ui.button(name).on_hover_text(p.display().to_string()).clicked() && (!cx.s.dirty() || cx.sure()) {
-			cx.run("file.open", json!({ "path": p }));
+		if ui.button(name).on_hover_text(p.display().to_string()).clicked() {
+			cx.leave = Some(Then::Run("file.open", json!({ "path": p })));
 		}
 	}
 }
@@ -580,6 +580,41 @@ pub fn ask(cx: &mut Cx, ctx: &Context, there: bool) {
 	} else if !stop && !r.should_close() {
 		cx.ask = Some(a);
 	}
+}
+
+/// What becomes of unsaved work. None: that is not said yet. `there`: the question was on the screen before this frame.
+pub fn unsaved(cx: &Cx, ctx: &Context, there: bool) -> Option<Unsaved> {
+	let name = cx.s.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or(tr("untitled").into());
+	let mut said = None;
+	let r = egui::Modal::new(egui::Id::unique("unsaved")).show(ctx, |ui| {
+		ui.set_width(360.0);
+		ui.horizontal(|ui| {
+			ui.label(RichText::new(icon::FLOPPY_DISK).size(18.0).color(theme::ACCENT));
+			ui.label(theme::title(tr("Save the changes first?"), 15.0));
+		});
+		ui.label(RichText::new(trf("What changed in {} since it was last saved is lost otherwise.", &[&name])).color(DIM));
+		ui.add_space(12.0);
+		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+			// Enter presses the button that Tab went to
+			let enter = there && ui.input(|i| i.key_pressed(Key::Enter)) && ui.memory(|m| m.focused().is_none());
+			let small = |ui: &mut Ui, t| ui.add(egui::Button::new(t).min_size(Vec2::new(0.0, 28.0))).clicked();
+			if widgets::main_button(ui, tr("Save")).clicked() || enter {
+				said = Some(Unsaved::Save);
+			}
+			if small(ui, tr("Don't Save")) {
+				said = Some(Unsaved::Drop);
+			}
+			if small(ui, tr("Cancel")) {
+				said = Some(Unsaved::Stay);
+			}
+		});
+	});
+	said.or((there && r.should_close()).then_some(Unsaved::Stay))
+}
+pub enum Unsaved {
+	Save,
+	Drop,
+	Stay,
 }
 
 /// A menu at the pointer (Shift+A and the like).

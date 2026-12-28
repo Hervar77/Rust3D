@@ -26,9 +26,10 @@ pub mod tool;
 pub mod widgets;
 
 use anyhow::{Context as _, Result};
-use cx::{Cx, Prefs};
+use cx::{Cx, Prefs, Then};
 use dock::{SavedSpace, Workspace};
 use i18n::tr;
+use menus::Unsaved;
 use r3d_core::{Registry, Session};
 use r3d_gpu::Gpu;
 use serde_json::json;
@@ -191,7 +192,7 @@ impl App {
 	}
 	fn global_keys(&mut self) {
 		let cx = &mut self.cx;
-		if cx.busy() || cx.choices.is_some() || cx.ask.is_some() || cx.palette.is_some() {
+		if cx.busy() || cx.choices.is_some() || cx.ask.is_some() || cx.palette.is_some() || cx.leave.is_some() {
 			return;
 		}
 		if cx.press("F3") {
@@ -282,7 +283,7 @@ impl App {
 			self.cx.fail(format!("the graphics card refused the work: {}", c));
 		}
 		// Tab changes the mode; it must not walk to a button that the next Enter or Space would press
-		if !ctx.text_edit_focused() && self.cx.ask.is_none() {
+		if !ctx.text_edit_focused() && self.cx.ask.is_none() && self.cx.leave.is_none() {
 			ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
 		}
 		if self.cx.popup.is_some() {
@@ -307,7 +308,8 @@ impl App {
 		self.cx.spots.clear();
 		self.cx.pictures.clear();
 		let asked = self.cx.ask.is_some();
-		if asked || self.cx.palette.is_some() || self.cx.choices.is_some() {
+		let leaving = self.cx.leave.is_some();
+		if asked || leaving || self.cx.palette.is_some() || self.cx.choices.is_some() {
 			self.cx.presses.clear();
 		}
 		if self.cx.work.is_some() {
@@ -327,6 +329,7 @@ impl App {
 		menus::choices(&mut self.cx, &ctx);
 		menus::palette(&mut self.cx, &ctx);
 		menus::ask(&mut self.cx, &ctx, asked);
+		self.leave(&ctx, leaving);
 		menus::toasts(&mut self.cx, &ctx);
 		self.borders(&ctx);
 		if std::mem::take(&mut self.cx.greet) {
@@ -337,6 +340,56 @@ impl App {
 		}
 		self.cx.end_frame();
 		self.cx.listen();
+	}
+	/// Do what waits for unsaved work to be out of the way, once it is.
+	fn leave(&mut self, ctx: &egui::Context, there: bool) {
+		let Some(then) = self.cx.leave.take() else { return };
+		// it is for the window, not for the editor drawn last
+		self.cx.area = None;
+		if self.cx.s.dirty() && !self.cx.sure {
+			match menus::unsaved(&self.cx, ctx, there) {
+				None => return self.cx.leave = Some(then),
+				Some(Unsaved::Stay) => return,
+				Some(Unsaved::Drop) => {}
+				Some(Unsaved::Save) => {
+					self.cx.invoke("file.save");
+					if self.cx.s.dirty() {
+						return;
+					}
+				}
+			}
+		}
+		let old = std::mem::replace(&mut self.cx.sure, true);
+		match then {
+			Then::Quit => {
+				self.closing = true;
+				ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+			}
+			Then::Invoke(id, p) => self.cx.invoke_with(id, p),
+			Then::Run(id, p) => drop(self.cx.run(id, p)),
+			Then::New(i) => self.new_file(i),
+		}
+		self.cx.sure = old;
+		ctx.request_repaint();
+	}
+	/// The window is about to close: not while there is unsaved work.
+	fn close(&mut self, ctx: &egui::Context) {
+		if ctx.input(|i| i.viewport().close_requested()) && !self.closing {
+			if self.cx.s.dirty() && !self.cx.sure {
+				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+				self.cx.leave = Some(Then::Quit);
+				// the question is in the window, which may be out of sight
+				if ctx.input(|i| i.viewport().minimized) == Some(true) {
+					ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+				}
+				ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+			} else {
+				self.closing = true;
+			}
+		}
+		if std::mem::take(&mut self.cx.quit) {
+			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+		}
 	}
 	fn dropped(&mut self, ctx: &egui::Context) {
 		let l: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
@@ -350,9 +403,7 @@ impl App {
 			} else if matches!(e.as_str(), "json" | "lottie") {
 				self.cx.run("lottie.import", json!({ "path": p }));
 			} else if e == "r3d" {
-				if !self.cx.s.dirty() || self.cx.sure() {
-					self.cx.run("file.open", json!({ "path": p }));
-				}
+				self.cx.leave = Some(Then::Run("file.open", json!({ "path": p })));
 			} else {
 				// the same way an agent would import it
 				let r = r3d_mcp::call(&mut self.cx.s, "file", json!({ "action": "import", "path": p }));
@@ -367,16 +418,7 @@ impl App {
 impl eframe::App for App {
 	fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
 		self.agents();
-		if ctx.input(|i| i.viewport().close_requested()) && !self.closing {
-			if self.cx.s.dirty() && !self.cx.sure() {
-				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-			} else {
-				self.closing = true;
-			}
-		}
-		if std::mem::take(&mut self.cx.quit) {
-			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-		}
+		self.close(ctx);
 		let name = self.cx.s.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or(tr("untitled").into());
 		let t = format!("{}{name} — {}", if self.cx.s.dirty() { "● " } else { "" }, r3d_core::APP_NAME);
 		if t != self.title {

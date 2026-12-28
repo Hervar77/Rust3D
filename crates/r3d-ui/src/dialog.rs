@@ -1,4 +1,5 @@
-//! The system's windows for choosing files and for asking. Where the interface runs without a window nobody could answer
+//! The system's windows for choosing files. Questions are asked in the window itself: on Linux the system's box for them is a
+//! program of its own that may be missing. Where the interface runs without a window nobody could answer
 //! them: there an answer is put down beforehand, and without one they are as good as cancelled.
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -60,17 +61,5 @@ impl Files {
 	}
 	pub fn folder(self) -> Option<PathBuf> {
 		quiet(self.title).map_or_else(|| self.d.pick_folder(), |l| l.into_iter().next())
-	}
-}
-/// Yes, no, or never mind.
-pub fn ask(text: &str) -> Option<bool> {
-	use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
-	if quiet(text.into()).is_some() {
-		return Some(false);
-	}
-	match MessageDialog::new().set_level(MessageLevel::Warning).set_title(r3d_core::APP_NAME).set_description(text).set_buttons(MessageButtons::YesNoCancel).show() {
-		MessageDialogResult::Yes => Some(true),
-		MessageDialogResult::No => Some(false),
-		_ => None,
 	}
 }
