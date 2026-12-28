@@ -104,13 +104,14 @@ fn on_the_card(doc: &Document, cases: &[(String, Json)], places: &[Vec3]) -> (Ve
 		let p: Program = shader::compile(doc, &t, Options { inline: true, blend: false }, false);
 		assert!(p.errors.is_empty(), "{name}: {:?}", p.errors);
 		let id = progs.add(Role::Surface, &p);
-		calls += &format!("\tfor (var i = 0u; i < {n}u; i++) {{ var s: Sh; s.Po = place(i); s.P = s.Po; s.N = vec3f(0., 0., 1.); s.Ng = s.N; result[{k}u * {n}u + i] = vec4f(mat_{id}(&s, {}u).emit, 1.); }}\n", params.len());
+		calls += &format!("\t{{ let i = g.x; var s: Sh; s.Po = place(i); s.P = s.Po; s.N = vec3f(0., 0., 1.); s.Ng = s.N; result[{k}u * {n}u + i] = vec4f(mat_{id}(&s, {}u).emit, 1.); }}\n", params.len());
 		params.extend(&p.params);
 		trees.push(t);
 	}
-	// spread over several entries: one with everything in it takes the driver long
+	// spread over several entries: one with everything in it takes the driver long. Every place is a thread of its own: cards made
+	// of software end a thread after 65535 turns of its loops
 	let calls: Vec<&str> = calls.lines().collect();
-	let parts: Vec<String> = calls.chunks(4).enumerate().map(|(i, c)| format!("@compute @workgroup_size(1) fn parity{i}() {{\n{}\n}}\n", c.join("\n"))).collect();
+	let parts: Vec<String> = calls.chunks(4).enumerate().map(|(i, c)| format!("@compute @workgroup_size(1) fn parity{i}(@builtin(global_invocation_id) g: vec3u) {{\n{}\n}}\n", c.join("\n"))).collect();
 	let main = format!(
 		"@group(3) @binding(0) var<storage, read_write> result: array<vec4f>;\n@group(3) @binding(1) var<storage, read> places: array<vec4f>;\nfn place(i: u32) -> vec3f {{ return places[i].xyz; }}\n{}",
 		parts.concat()
@@ -152,7 +153,7 @@ fn on_the_card(doc: &Document, cases: &[(String, Json)], places: &[Vec3]) -> (Ve
 				c.set_bind_group(k, &none, &[]);
 			}
 			c.set_bind_group(3, &bind, &[]);
-			c.dispatch_workgroups(1, 1, 1);
+			c.dispatch_workgroups(n as u32, 1, 1);
 		}
 		gpu.submit(e);
 	}

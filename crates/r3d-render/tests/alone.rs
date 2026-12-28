@@ -44,6 +44,11 @@ fn a_bending_frame_is_the_same_alone_and_in_a_row() {
 /// Particles are written over those of the last frame.
 #[test]
 fn a_cloud_is_the_same_alone_and_in_a_row() {
+	// without hardware for rays they need more room than a card made of software gives
+	let gpu = r3d_gpu::Gpu::shared().unwrap();
+	if !gpu.ray && gpu.device.limits().max_storage_buffer_binding_size < 1 << 28 {
+		return println!("left out: the card is too small");
+	}
 	r3d_geom::modifier::register(r3d_core::defs::Def::new("test_cloud", "Cloud", "simulate"), |c, mut g| {
 		// some are born with every frame
 		let n = 8000 + 100 * c.time as usize;

@@ -342,7 +342,13 @@ fn a_million_particles_play() {
 	}
 }
 
-/// Memory this process has asked for, in MB.
+/// Memory this process has asked for, in MB. Where nobody has written how to ask it stays 0.
+#[cfg(not(windows))]
+fn taken() -> usize {
+	let s = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+	s.lines().find_map(|l| l.strip_prefix("VmRSS:")).and_then(|l| l.trim().split(' ').next()?.parse::<usize>().ok()).unwrap_or(0) >> 10
+}
+#[cfg(windows)]
 fn taken() -> usize {
 	#[repr(C)]
 	struct Info([u32; 2], [usize; 9]);
