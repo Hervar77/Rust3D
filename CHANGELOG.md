@@ -8,9 +8,14 @@ still change between minor versions.
 ### Added
 - Alt and the right mouse button can stand for the middle one, in every editor: Preferences > Navigation
 
+## [0.2.1] - 2026-12-28
+
 ### Fixed
 - Smoke and other volumes no longer show the values of a frame before now and then ([#3](https://github.com/eedali/Rust3D/pull/3) by @Hervar77)
 - Linux: shortcuts of the number block work ([#4](https://github.com/eedali/Rust3D/pull/4) by @Hervar77)
+- The question about unsaved work is asked in the window itself. On Linux it needed `zenity`, and without that the window did not
+  close
+- Import JSON asks about unsaved work, too
 
 ## [0.2.0] - 2026-12-28
 

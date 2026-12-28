@@ -1,4 +1,5 @@
 //! What a new window shows before anything is opened: ways to begin, and the files that were open before.
+use crate::cx::Then;
 use crate::i18n::{tr, trf};
 use crate::logo::{self, Part};
 use crate::theme::{self, DIM, FAINT, TEXT};
@@ -139,31 +140,31 @@ impl App {
 		});
 	}
 	fn begin(&mut self, a: Act) {
-		let ask = |me: &mut App| !me.cx.s.dirty() || me.cx.sure();
 		match a {
 			Act::Ask => self.cx.invoke("file.open"),
 			Act::Keys => self.cx.show_editor = Some("shortcuts"),
-			Act::Open(p) if ask(self) => drop(self.cx.run("file.open", json!({ "path": p }))),
-			Act::Recover(p) if ask(self) => drop(self.cx.run("file.recover", json!({ "path": p }))),
-			Act::New(i) if ask(self) => {
-				let (name, space, _) = NEW[i];
-				self.cx.run("file.new", json!({ "empty": name != "3D Scene" }));
-				let first: Option<(&str, Json)> = match name {
-					"Sculpture" => Some(("object.add_mesh", json!({ "kind": "ico_sphere", "subdivisions": 6, "radius": 1.0, "name": "Clay", "shade": "smooth" }))),
-					"Drawing" => Some(("drawing.add", json!({}))),
-					_ => None,
-				};
-				if let Some((id, p)) = first {
-					self.cx.run(id, p);
-					// what the file begins with is not work that could be lost
-					self.cx.last = None;
-					self.cx.s.reset(self.cx.s.doc.clone(), None);
-				}
-				if let Some(i) = self.spaces.iter().position(|s| s.name == space) {
-					self.go_to(i);
-				}
-			}
-			_ => {}
+			Act::Open(p) => self.cx.leave = Some(Then::Run("file.open", json!({ "path": p }))),
+			Act::Recover(p) => self.cx.leave = Some(Then::Run("file.recover", json!({ "path": p }))),
+			Act::New(i) => self.cx.leave = Some(Then::New(i)),
+		}
+	}
+	/// A new file of the kind that stands there in the start page.
+	pub(crate) fn new_file(&mut self, i: usize) {
+		let (name, space, _) = NEW[i];
+		self.cx.run("file.new", json!({ "empty": name != "3D Scene" }));
+		let first: Option<(&str, Json)> = match name {
+			"Sculpture" => Some(("object.add_mesh", json!({ "kind": "ico_sphere", "subdivisions": 6, "radius": 1.0, "name": "Clay", "shade": "smooth" }))),
+			"Drawing" => Some(("drawing.add", json!({}))),
+			_ => None,
+		};
+		if let Some((id, p)) = first {
+			self.cx.run(id, p);
+			// what the file begins with is not work that could be lost
+			self.cx.last = None;
+			self.cx.s.reset(self.cx.s.doc.clone(), None);
+		}
+		if let Some(i) = self.spaces.iter().position(|s| s.name == space) {
+			self.go_to(i);
 		}
 	}
 }

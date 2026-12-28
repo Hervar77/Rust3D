@@ -82,6 +82,15 @@ pub struct Ask {
 	pub id: &'static str,
 	pub params: Json,
 }
+/// What takes the place of the document, or ends the program.
+pub enum Then {
+	Quit,
+	/// as a person starts it: files are chosen first
+	Invoke(&'static str, Json),
+	Run(&'static str, Json),
+	/// one of the start page
+	New(usize),
+}
 /// An editor moves something and has the mouse and the keys.
 pub struct Held {
 	/// it was drawn in this frame
@@ -166,6 +175,10 @@ pub struct Cx {
 	/// the one before, when `last` is gone or only chose something: what Shift+R does again
 	pub repeat: Option<(&'static str, Json)>,
 	pub ask: Option<Ask>,
+	/// waits until somebody has said what becomes of unsaved work
+	pub leave: Option<Then>,
+	/// unsaved work may go: somebody said so, or nobody is there who could
+	pub sure: bool,
 	pub toasts: Vec<(Instant, bool, String)>,
 	/// what went wrong, for whoever drives the window without looking at it
 	pub failed: Vec<String>,
@@ -303,6 +316,8 @@ impl Cx {
 			last: None,
 			repeat: None,
 			ask: None,
+			leave: None,
+			sure: false,
 			toasts: Vec::new(),
 			failed: Vec::new(),
 			views: Vec::new(),
@@ -577,7 +592,10 @@ impl Cx {
 			return l.push((c.id, given));
 		}
 		match c.id {
-			"file.new" | "file.open" | "file.recover" if self.s.dirty() && !self.sure() => return,
+			"file.new" | "file.open" | "file.recover" | "file.import_json" if self.s.dirty() && !self.sure => {
+				self.leave = Some(Then::Invoke(c.id, given));
+				return;
+			}
 			"render.still" => return self.render(vec![self.time().round() as i32]),
 			_ => {}
 		}
@@ -614,17 +632,6 @@ impl Cx {
 			self.ask = Some(Ask { id: c.id, params: given });
 		} else {
 			self.run(c.id, given);
-		}
-	}
-	/// Unsaved work: ask whether it may go.
-	pub fn sure(&mut self) -> bool {
-		match crate::dialog::ask(tr("Save the changes first?")) {
-			Some(true) => {
-				self.invoke("file.save");
-				!self.s.dirty()
-			}
-			Some(false) => true,
-			None => false,
 		}
 	}
 	/// Take the last command back and run it with other parameters.
