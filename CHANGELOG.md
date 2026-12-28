@@ -6,6 +6,7 @@ still change between minor versions.
 ## [Unreleased]
 
 ### Fixed
+- Linux: small copies of films are kept in `~/.cache/Rust3D`, no longer in the folder for temporary files, which is emptied
 - Smoke and other volumes no longer show the values of a frame before now and then ([#3](https://github.com/eedali/Rust3D/pull/3) by @Hervar77)
 - Linux: shortcuts of the number block work ([#4](https://github.com/eedali/Rust3D/pull/4) by @Hervar77)
 - The question about unsaved work is asked in the window itself. On Linux it needed `zenity`, and without that the window did not
