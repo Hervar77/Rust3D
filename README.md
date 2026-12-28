@@ -49,8 +49,8 @@
 | Python | only for add-ons and scripts | 3.9 or later |
 
 Rust3D is made on Windows with an NVIDIA card, and the releases are for Windows. On Linux it
-[builds](#building-from-source) and its tests pass, on a graphics card made of software; nobody has worked in its window
-there. For macOS the code compiles, and that is all that was checked. Cards of AMD and Intel were not tried on any system.
+[builds](#building-from-source), its tests pass, and it was tried on one desktop so far: GNOME on Wayland with an NVIDIA card.
+For macOS the code compiles, and that is all that was checked. Nobody has worked with it on cards of AMD or Intel yet.
 Reports are welcome. Film files are read and written through Windows, elsewhere there are only rows of pictures.
 
 ### The first minutes
@@ -180,7 +180,8 @@ On Windows `run.bat` does all of that when it is needed, and then opens the wind
 While developing, `cargo build --profile fast -p r3d` is quicker.
 
 On Linux the same commands work. Beside Rust it needs a C compiler and the headers for sound: `build-essential`, `pkg-config`
-and `libasound2-dev` on Debian and Ubuntu. A driver for Vulkan has to be there, too.
+and `libasound2-dev` on Debian and Ubuntu. A driver for Vulkan has to be there, too. Dialogs for files are those of the desktop.
+With `zenity` an error that ends the program is told in a box, without it only on the console.
 
 ### What is where
 
