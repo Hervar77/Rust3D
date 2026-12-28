@@ -28,7 +28,7 @@
 - **Fast.** Ray tracing hardware does the tracing, all cores do the rest. A 1920 x 1080 picture with 256 samples of the test
   scene takes about half a second; see [Speed](#speed).
 - **Everything is a command.** Menus, shortcuts, the command line, Python and agents over
-  [MCP](https://modelcontextprotocol.io) call the same 925 commands, each with described parameters, each one undo step.
+  [MCP](https://modelcontextprotocol.io) call the same 927 commands, each with described parameters, each one undo step.
 - **One file to run.** No installer, no account, no network. Unpack and start.
 
 ![A frame of a short film, rendered with the path tracer](docs/images/render.jpg)
@@ -43,13 +43,15 @@
 
 | | Needed | Better |
 |---|---|---|
-| System | Windows 10 or 11, 64 bit | |
+| System | Windows 10 or 11, 64 bit; Linux when built from source | |
 | Processor | with AVX2 (Intel since 2013, AMD since 2015) | many cores |
 | Graphics card | Vulkan or DirectX 12, with bindless textures | hardware ray tracing (NVIDIA RTX, AMD RX 6000 and later, Intel Arc): about ten times faster |
 | Python | only for add-ons and scripts | 3.9 or later |
 
-Rust3D is built and tested on Windows with an NVIDIA card. The code has paths for Linux and macOS, but nobody has tried them
-yet; reports are welcome. Film files are read and written through Windows, elsewhere there are only rows of pictures.
+Rust3D is made on Windows with an NVIDIA card, and the releases are for Windows. On Linux it
+[builds](#building-from-source) and its tests pass, on a graphics card made of software; nobody has worked in its window
+there. For macOS the code compiles, and that is all that was checked. Cards of AMD and Intel were not tried on any system.
+Reports are welcome. Film files are read and written through Windows, elsewhere there are only rows of pictures.
 
 ### The first minutes
 
@@ -88,9 +90,9 @@ missing, is written down in [docs/FEATURES.md](docs/FEATURES.md).
 
 ### Files
 
-| Reads and writes | glTF / GLB, FBX, USD, Alembic, OBJ, PLY, STL, 3MF, OpenVDB; SVG, Lottie; PNG, JPEG, WebP, EXR with layers; films (MP4 with H.264 or HEVC) |
+| Reads and writes | `.blend` with objects, rigs, animation, materials and nodes; glTF / GLB, FBX, USD, Alembic, OBJ, PLY, STL, 3MF, OpenVDB; SVG, Lottie; PNG, JPEG, WebP, EXR with layers; films (MP4 with H.264 or HEVC) |
 |---|---|
-| **Reads** | `.blend` with objects, rigs, animation, materials, nodes and compositor; TGA, BMP, TIFF, HDR; IES; LUTs |
+| **Reads** | the compositor of `.blend` files; TGA, BMP, TIFF, HDR; IES; LUTs |
 | **Its own** | `.r3d`, compressed and readable JSON inside; saved automatically while you work |
 
 `file.export_game` writes levels of detail and collision shapes the way Godot and Unreal expect them.
@@ -176,6 +178,9 @@ cargo build --release -p r3d        about ten minutes; the program is target/rel
 
 On Windows `run.bat` does all of that when it is needed, and then opens the window. Without the denoiser everything else works.
 While developing, `cargo build --profile fast -p r3d` is quicker.
+
+On Linux the same commands work. Beside Rust it needs a C compiler and the headers for sound: `build-essential`, `pkg-config`
+and `libasound2-dev` on Debian and Ubuntu. A driver for Vulkan has to be there, too.
 
 ### What is where
 
