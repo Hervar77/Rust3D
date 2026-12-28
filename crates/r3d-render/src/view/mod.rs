@@ -863,6 +863,9 @@ impl Renderer {
 					p.draw(0..b.counts()[n], 0..1);
 				}
 			}
+			drop(p);
+			// Mesa's card made of software does not wait for a drawing in the same packet
+			gpu.submit(std::mem::replace(&mut e, gpu.encoder("probe")));
 		}
 		#[repr(C)]
 		#[derive(Clone, Copy, Pod, Zeroable)]
