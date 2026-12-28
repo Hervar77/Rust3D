@@ -452,6 +452,7 @@ fn both_languages_are_searched() {
 	i18n::set_language(i18n::by_code("de").unwrap());
 	["licht", "LICHT", "light", "licht hinzufügen", "licht hinzufugen"].iter().for_each(|q| first(q, "object.add_light"));
 	assert!(i18n::finds("grosse", "Size") && i18n::finds(&i18n::fold("größe"), "Size") && i18n::finds("size", "Size"));
+	assert_eq!((i18n::tr_in("scene/strips/A/blend", "Normal"), i18n::tr("Normal")), ("Normal", "Normale"));
 	assert_eq!(i18n::message("no object 'Cube'"), "kein Objekt 'Cube' vorhanden");
 	assert_eq!(i18n::message("Bevel: the mesh is empty"), "Bevel: das Mesh ist leer");
 	i18n::set_language(0);
