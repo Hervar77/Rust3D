@@ -124,7 +124,7 @@ fn on_the_card(doc: &Document, cases: &[(String, Json)], places: &[Vec3]) -> (Ve
 	for (k, v) in [("BATCH", 1u32), ("CARDS", 0), ("THROUGH", 4), ("ENV", 1), ("NEE", 1), ("LAMPS", 1), ("EMITTERS", 1), ("MEDIA", 0), ("CAMERA_KINDS", 1), ("TEXTURES", 4)] {
 		d.set(k, v);
 	}
-	let src = progs.source(&d, &[include_str!("../../r3d-render/src/kernel.wgsl"), include_str!("../../r3d-render/src/media.wgsl"), include_str!("../../r3d-render/src/lobes.wgsl"), &main]).unwrap();
+	let src = progs.source(&d, &[include_str!("../../r3d-render/src/kernel.wgsl"), if gpu.ray { "" } else { include_str!("../../r3d-render/src/soft.wgsl") }, include_str!("../../r3d-render/src/media.wgsl"), include_str!("../../r3d-render/src/lobes.wgsl"), &main]).unwrap();
 	let t = std::time::Instant::now();
 	let m = gpu.shader("parity", &src).unwrap();
 	println!("module {:?}", t.elapsed());
