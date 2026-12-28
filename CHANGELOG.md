@@ -5,6 +5,9 @@ still change between minor versions.
 
 ## [Unreleased]
 
+### Added
+- Alt and the right mouse button can stand for the middle one, in every editor: Preferences > Navigation
+
 ### Fixed
 - Smoke and other volumes no longer show the values of a frame before now and then ([#3](https://github.com/eedali/Rust3D/pull/3) by @Hervar77)
 - Linux: shortcuts of the number block work ([#4](https://github.com/eedali/Rust3D/pull/4) by @Hervar77)
