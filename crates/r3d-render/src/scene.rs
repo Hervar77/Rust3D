@@ -172,8 +172,8 @@ pub struct Store {
 	pub heap: Heap,
 	/// what every kernel that looks at the scene gets: the scene, and its pictures
 	pub layouts: [BindGroupLayout; 2],
-	/// grids of volumes by their data
-	grids: FxHashMap<(usize, [u32; 16]), (Block, u64)>,
+	/// grids of volumes by their data, whose address nobody else gets while it is a key here
+	grids: FxHashMap<(usize, [u32; 16]), (Block, u64, std::sync::Weak<Vec<f32>>)>,
 	/// parameters of the world's nodes, and what they were made from
 	world: Option<Sky>,
 	meshes: FxHashMap<(u64, u64), MeshBlock>,
@@ -812,7 +812,7 @@ impl Store {
 		}
 		let b = self.alloc(gpu, w.len() as u32)?;
 		self.heap.write(gpu, b.at, &w);
-		self.grids.insert(key, (b, self.tick));
+		self.grids.insert(key, (b, self.tick, g.data.claim()));
 		Ok(b.at)
 	}
 	/// The world's nodes: parameters of their own, and a map of where they are bright. Made anew only when they change.

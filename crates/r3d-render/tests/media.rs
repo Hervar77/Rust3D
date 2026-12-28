@@ -194,6 +194,27 @@ fn nodes_of_a_lamp() {
 	near(side(&half, 4..14), Vec3::ZERO, 1e-4);
 }
 
+/// One short-lived grid after the other, as in a film of smoke: sooner or later one lies in memory where an older one did.
+#[test]
+fn every_grid_is_seen_with_its_own_values() {
+	for i in 0..64 {
+		let mut doc = Document::new();
+		let mut t = NodeTree::new(TreeKind::Shader);
+		let e = node(&mut t, "emission", &[("Color", grey(1.0))]);
+		let o = node(&mut t, "output_material", &[]);
+		t.link(e, "Emission", o, "Volume", false);
+		let a = t.add(Node { kind: "attribute".into(), name: "Attribute".into(), params: [("name".to_string(), Value::from("density"))].into_iter().collect(), ..Default::default() });
+		t.link(a, "Fac", e, "Strength", false);
+		let m = doc.add(Material { name: "Glow".into(), nodes: t, ..Default::default() });
+		let glow = 1.0 + i as f32;
+		smoke(&mut doc, "density", glow, m);
+		camera(&mut doc, Vec3::new(0.0, -8.0, 0.0), Vec3::ZERO, 200.0);
+		world(&mut doc, Vec3::ZERO);
+		// two units of it
+		near(middle(&render(&doc, 8, 8, 16)), Vec3::splat(2.0 * glow), 0.02 * glow);
+	}
+}
+
 /// Glowing smoke that is carried along by its own speed while the shutter is open, against pictures of the reference.
 #[test]
 fn smoke_is_blurred_by_its_speed() {
