@@ -5,6 +5,9 @@ still change between minor versions.
 
 ## [Unreleased]
 
+### Fixed
+- Smoke and other volumes no longer show the values of a frame before now and then ([#3](https://github.com/eedali/Rust3D/pull/3) by @Hervar77)
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

@@ -72,6 +72,10 @@ impl<T> Buf<T> {
 	pub fn key(&self) -> usize {
 		Arc::as_ptr(&self.0) as usize
 	}
+	/// Keeps the key from being given to another array for as long as this is held, but not the values.
+	pub fn claim(&self) -> std::sync::Weak<Vec<T>> {
+		Arc::downgrade(&self.0)
+	}
 	pub fn bytes(&self) -> usize {
 		self.0.len() * size_of::<T>()
 	}
